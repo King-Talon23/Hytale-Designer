@@ -188,6 +188,7 @@ export function inLane(im, ms, reach) {
     a: 0,
     b: ms.length,
   };
+  return im;
 }
 
 // ---- trees
