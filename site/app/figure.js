@@ -26,12 +26,13 @@ function nearPlant(m, U, bb) {
   const c = m.clone(),
     tall = bb.max.y / BLOCK,
     wide = Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z) / BLOCK,
-    f = v => v.toFixed(4);
+    f = v => v.toFixed(4),
+    size = { value: new THREE.Vector2(tall, wide) }; // a uniform, not written into the shader: one shader for every plant and tree
   c.userData = { ...m.userData, nearPlant: true };
   c.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U, { uNearSize: size });
     sh.vertexShader =
-      'uniform vec3 uNearCam; uniform float uNearClear; uniform float uNearBody; uniform vec4 uNearMe; uniform float uNearMeOn;\n' +
+      'uniform vec2 uNearSize; uniform vec3 uNearCam; uniform float uNearClear; uniform float uNearBody; uniform vec4 uNearMe; uniform float uNearMeOn;\n' +
       'uniform vec4 uNearRects[' +
       NEAR_RECTS +
       ']; uniform int uNearRectN;\n' +
@@ -52,6 +53,7 @@ function nearPlant(m, U, bb) {
           '#ifdef USE_INSTANCING',
           'vec3 nearO = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz / ' + f(BLOCK) + ';',
           'vec3 nearC = uNearCam / ' + f(BLOCK) + ';',
+          'float nearT = uNearSize.x, nearW = uNearSize.y;',
           'float nearX = nearO.x, nearY = nearO.y, nearZ = nearO.z;',
           'float nearK = min(nearE((length(nearO.xz) - uNearClear) / ' +
             f(MAKE_WAY.clear) +
@@ -62,24 +64,12 @@ function nearPlant(m, U, bb) {
           'float nearL = max(length(nearC.xz), 1.0);',
           'if (uNearMeOn > 0.5) {',
           '  float t = (nearX * nearC.x + nearZ * nearC.z) / (nearL * nearL);',
-          '  float side = ' + f(wide) + ' + uNearBody + 2.0 + ' + f(MAKE_WAY.side) + ' - abs(nearX * nearC.z - nearZ * nearC.x) / nearL;',
+          '  float side = nearW + uNearBody + 2.0 + ' + f(MAKE_WAY.side) + ' - abs(nearX * nearC.z - nearZ * nearC.x) / nearL;',
           '  if (t > 0.0 && t < 1.0 && side > 0.0) {',
           '    bool ok;',
-          '    vec4 pr = nearBox(vec3(nearX - ' +
-            f(wide) +
-            ', nearY, nearZ - ' +
-            f(wide) +
-            '), vec3(nearX + ' +
-            f(wide) +
-            ', nearY + ' +
-            f(tall) +
-            ', nearZ + ' +
-            f(wide) +
-            '), ok);',
+          '    vec4 pr = nearBox(vec3(nearX - nearW, nearY, nearZ - nearW), vec3(nearX + nearW, nearY + nearT, nearZ + nearW), ok);',
           '    float o = ok ? min(min(pr.z, uNearMe.z) - max(pr.x, uNearMe.x), min(pr.w, uNearMe.w) - max(pr.y, uNearMe.y)) : 1.0;',
-          '    nearS = 1.0 - (1.0 - max(0.15, min(1.0, (t * nearC.y - nearY - 0.1) / ' +
-            f(Math.max(tall, 0.01)) +
-            '))) * nearE((o + ' +
+          '    nearS = 1.0 - (1.0 - max(0.15, min(1.0, (t * nearC.y - nearY - 0.1) / max(nearT, 0.01)))) * nearE((o + ' +
             f(MAKE_WAY.margin) +
             ') / ' +
             f(MAKE_WAY.ramp) +
@@ -97,7 +87,7 @@ function nearPlant(m, U, bb) {
         ].join('\n')
       );
   };
-  c.customProgramCacheKey = () => 'near' + f(tall) + '|' + f(wide);
+  c.customProgramCacheKey = () => 'near';
   return c;
 }
 // a custom asset's texture comes from the asset creator (the live canvas while it is being painted), not from the game files
@@ -3072,7 +3062,7 @@ export function stage(canvas, Controls) {
   // distance; block materials are shared between places, so the copies are what differ. When it has passed, the old place goes
   const WAVE_LAG = 0.12; // the new block starts this much after the old one, so the two never sit the same size in the same place
   // lc: the land's own clock (REV.lt), which starts when the new land is ready, so a land still being worked out never holds up the plain
-  const waveMat = (m, inside, lc) => {
+  const waveMat = (m, inside, lc, dz = 0) => {
     const c = m.clone(),
       own = m.userData.billboard || m.userData.nearPlant ? m.onBeforeCompile : null;
     c.defines = { ...(c.defines || {}), [inside ? 'WAVE_IN' : 'WAVE_OUT']: '', ...(lc ? { WAVE_LC: '' } : {}) };
@@ -3086,9 +3076,10 @@ export function stage(canvas, Controls) {
         uLandEdge: REV.landEdge,
         uLandExtra: REV.landExtra,
         uLandT: REV.lt,
+        uLandDz: { value: dz },
       });
       sh.vertexShader =
-        'uniform float uWaveT; uniform float uLandT; uniform float uWaveSpread; uniform float uWaveEdge; uniform float uWaveDur; uniform float uLandEdge; uniform float uLandExtra;\n' +
+        'uniform float uWaveT; uniform float uLandT; uniform float uLandDz; uniform float uWaveSpread; uniform float uWaveEdge; uniform float uWaveDur; uniform float uLandEdge; uniform float uLandExtra;\n' +
         '#ifndef USE_INSTANCING\nattribute vec2 landC;\n#endif\n' +
         sh.vertexShader.replace(
           '#include <begin_vertex>',
@@ -3099,7 +3090,7 @@ export function stage(canvas, Controls) {
             '#else',
             'vec3 waveC = (modelMatrix * vec4(position, 1.0)).xyz;',
             'bool waveLand = landC != vec2(0.0);', // the land: each column moves whole, timed by its middle
-            'if (waveLand) waveC = vec3(landC.x, 0.0, landC.y);',
+            'if (waveLand) waveC = vec3(landC.x, 0.0, landC.y + uLandDz);', // uLandDz: a strip copy's place down the lane
             '#endif',
             'float waveJ = fract(sin(dot(floor(waveC.xz / 64.0), vec2(12.9898, 78.233))) * 43758.5453);',
             'float waveD = length(waveC.xz);',
@@ -3134,12 +3125,17 @@ export function stage(canvas, Controls) {
   // skip: a part left out (a world's land, which runs on the land's clock)
   const dress = (root, inside, lc = false, skip = null) => {
     const copies = new Map(),
-      copy = m => (copies.has(m) ? copies.get(m) : copies.set(m, waveMat(m, inside, lc)).get(m)),
+      // a strip land copy gets its own copy of the material, holding its place down the lane
+      copy = (m, dz) => {
+        const k = dz ? m.uuid + dz : m;
+        return copies.has(k) ? copies.get(k) : copies.set(k, waveMat(m, inside, lc, dz)).get(k);
+      },
       walk = o => {
         if (!o || o === skip) return;
         if (o.isMesh && o.material) {
+          const dz = o.userData.landDz || 0;
           o.userData.waveOwn = o.material;
-          o.material = Array.isArray(o.material) ? o.material.map(copy) : copy(o.material);
+          o.material = Array.isArray(o.material) ? o.material.map(m => copy(m, dz)) : copy(o.material, dz);
         }
         o.children.forEach(walk);
       };
@@ -3153,7 +3149,7 @@ export function stage(canvas, Controls) {
         delete o.userData.waveOwn;
       }
     });
-    for (const c of copies.values()) c.dispose();
+    // the copies are not disposed: that would drop their shaders, built again on every change of place (100+ of them)
   };
   const dropSky = s => {
     if (!s) return;

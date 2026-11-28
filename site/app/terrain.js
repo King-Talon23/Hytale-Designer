@@ -106,25 +106,23 @@ export async function land(data, { parts, water, lava }) {
     const pos = new THREE.BufferAttribute(f.pos, 3),
       uv = new THREE.BufferAttribute(f.uv, 2),
       nor = new THREE.BufferAttribute(f.nor, 3, true);
+    // the column middles are shared too: each copy's own offset down the lane is added in the wave's shader (figure.js landDz)
+    const cell = new THREE.BufferAttribute(f.cell, 2);
     let sphere = null;
     for (const o of copies) {
       const geo = new THREE.BufferGeometry(),
         dz = o * BLOCK;
-      let cell = f.cell;
-      if (dz) {
-        cell = new Float32Array(f.cell);
-        for (let i = 1; i < cell.length; i += 2) cell[i] += dz;
-      }
       geo.setAttribute('position', pos);
       geo.setAttribute('uv', uv);
       geo.setAttribute('normal', nor);
-      geo.setAttribute('landC', new THREE.BufferAttribute(cell, 2));
+      geo.setAttribute('landC', cell);
       // its bounds: all the land round the middle (working them out ran over every corner of a big land in one go)
       if (!sphere) sphere = new THREE.Sphere(new THREE.Vector3(), 4096 * BLOCK);
       geo.boundingSphere = sphere.clone();
       const m = new THREE.Mesh(geo, repeat(mat));
       if (f.at) m.userData.zs = { at: f.at, dz, ...data.stretch }; // where each stretch's faces start (figure.js hideFar)
       m.position.z = dz;
+      m.userData.landDz = dz;
       m.updateMatrix();
       m.matrixAutoUpdate = false;
       m.userData.ownGeo = true;
@@ -179,15 +177,18 @@ export function hideFar(w, cam, far) {
 }
 // a strip tree model's instances (matrices ms, reach in blocks), in order down the lane so hideFar can draw just a run of them
 export function inLane(im, ms, reach) {
-  ms.sort((a, b) => a.elements[14] - b.elements[14]);
-  ms.forEach((m, i) => im.setMatrixAt(i, m));
-  im.userData.win = {
-    all: im.instanceMatrix.array.slice(),
-    z: Float32Array.from(ms, m => m.elements[14]),
-    reach: reach * BLOCK,
-    a: 0,
-    b: ms.length,
-  };
+  const n = ms.length,
+    z = new Float32Array(n),
+    o = new Uint32Array(n),
+    all = im.instanceMatrix.array;
+  for (let i = 0; i < n; i++) {
+    z[i] = ms[i].elements[14];
+    o[i] = i;
+  }
+  o.sort((a, b) => z[a] - z[b]);
+  for (let i = 0; i < n; i++) all.set(ms[o[i]].elements, i * 16);
+  im.instanceMatrix.needsUpdate = true;
+  im.userData.win = { all: all.slice(), z: z.map((_, i) => z[o[i]]), reach: reach * BLOCK, a: 0, b: n };
   return im;
 }
 
