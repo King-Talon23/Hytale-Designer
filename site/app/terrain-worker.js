@@ -29,28 +29,66 @@ self.onmessage = e => {
         while (kept.size > KEEP) kept.delete(kept.keys().next().value);
       }
     }
-    self.postMessage({ ...out, id }); // a copy: the kept one stays here
+    // the arrays are copied here and handed over whole (not copied again on the page's side, where a big land took ~0.1 s to unpack on
+    // a slow computer); the kept one stays here
+    const give = [],
+      dup = v =>
+        ArrayBuffer.isView(v)
+          ? (give.push((v = v.slice()).buffer), v)
+          : v && typeof v === 'object' && !Array.isArray(v)
+            ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, dup(x)]))
+            : v;
+    self.postMessage({ ...dup(out), id }, give);
   } catch (err) {
     self.postMessage({ id, error: String(err?.message || err) });
   }
 };
 
 // faces gathered per material: 'Name|top|variant', 'Name|side', 'water', 'lava'
+// the faces by key, in typed arrays that grow by doubling (pushing into plain arrays was most of the worker's time).
+// chunk(z): on the strip each key is split into stretches down the lane ('key#n'), so the page can leave out the ones in the haze
 class Faces {
-  constructor() {
+  constructor(chunk) {
     this.m = new Map();
+    this.chunk = chunk;
   }
   quad(k, a, b, c, d, n, us, vs, cell) {
+    if (this.chunk) k += '#' + this.chunk(cell[1]);
     let q = this.m.get(k);
-    if (!q) this.m.set(k, (q = { pos: [], uv: [], nor: [], cell: [] }));
-    q.pos.push(...a, ...b, ...c, ...a, ...c, ...d);
-    q.uv.push(0, 0, us, 0, us, vs, 0, 0, us, vs, 0, vs);
-    for (let i = 0; i < 6; i++) q.nor.push(n[0] * 127, n[1] * 127, n[2] * 127), q.cell.push(cell[0], cell[1]);
+    if (!q)
+      this.m.set(
+        k,
+        (q = { n: 0, pos: new Float32Array(1152), uv: new Float32Array(768), nor: new Int8Array(1152), cell: new Float32Array(768) })
+      );
+    if (q.n + 6 > q.uv.length / 2) {
+      const grow = A => {
+        const B = new A.constructor(A.length * 2);
+        B.set(A);
+        return B;
+      };
+      q.pos = grow(q.pos);
+      q.uv = grow(q.uv);
+      q.nor = grow(q.nor);
+      q.cell = grow(q.cell);
+    }
+    const P = q.pos,
+      U = q.uv,
+      N = q.nor,
+      C = q.cell,
+      v = q.n;
+    let o = v * 3;
+    for (const p of [a, b, c, a, c, d]) (P[o] = p[0]), (P[o + 1] = p[1]), (P[o + 2] = p[2]), (o += 3);
+    U.set([0, 0, us, 0, us, vs, 0, 0, us, vs, 0, vs], v * 2);
+    for (let i = 0; i < 6; i++) {
+      (N[(v + i) * 3] = n[0] * 127), (N[(v + i) * 3 + 1] = n[1] * 127), (N[(v + i) * 3 + 2] = n[2] * 127);
+      (C[(v + i) * 2] = cell[0]), (C[(v + i) * 2 + 1] = cell[1]);
+    }
+    q.n += 6;
   }
   out() {
     const o = {};
     for (const [k, q] of this.m)
-      o[k] = { pos: new Float32Array(q.pos), uv: new Float32Array(q.uv), nor: new Int8Array(q.nor), cell: new Float32Array(q.cell) };
+      o[k] = { pos: q.pos.slice(0, q.n * 3), uv: q.uv.slice(0, q.n * 2), nor: q.nor.slice(0, q.n * 3), cell: q.cell.slice(0, q.n * 2) };
     return o;
   }
 }
@@ -221,7 +259,8 @@ function build({ tile, files: texts, patterns, opt }) {
   }
   // the faces: a column's top, and its sides where a neighbour is lower (its top block's side, the blocks under it, then rock);
   // every face carries the middle of its column, so a change of place lifts each column whole
-  const F = new Faces(),
+  const CH = 32, // the strip's stretches (blocks down the lane): the page draws only those the haze leaves in sight
+    F = new Faces(PER ? z => Math.max(0, Math.min(PER / CH - 1, Math.floor((z / BLOCK + PER / 2) / CH))) : null),
     FILL = 2;
   for (const L of grids) {
     const { s, E, EZ, nx, nz, H, TOP, UND, UN, WL, WK } = L,
@@ -319,11 +358,12 @@ function build({ tile, files: texts, patterns, opt }) {
     plant = (lx, lz, pick, r) => {
       // on the strip a tree in the first period stands again a period on and back, all along the lane
       const M = PER ? Math.ceil(ZL / PER) : 0;
+      let c0 = null; // (the land repeats, so a tree's column is the same in every period: worked out once)
       for (let m = -M; m <= M; m++) {
         const z = lz + m * PER,
           d = PER ? Math.max(Math.abs(lx), 0) : Math.hypot(lx, z);
         if (d > treeR || Math.abs(z) > (PER ? ZL : Infinity) || away(lx, z) < FIX + pick.reach + 2) continue;
-        const c = column(lx, z, d > 192);
+        const c = PER ? (c0 ||= column(lx, z, d > 192)) : column(lx, z, d > 192);
         if (c[4] !== NONE) continue; // no trees standing in water
         trees.push(lx, z, c[0], pick.i, Math.floor(((r * 7919) % 1) * 4));
       }
@@ -373,7 +413,7 @@ function build({ tile, files: texts, patterns, opt }) {
         d = Math.hypot(x, z);
       if (L0.H[k] === NONE || L0.WL[k] !== NONE || (strip ? Math.abs(x) > opt.coverR : d < FIX || d > opt.coverR)) continue;
       const c = covers(ox + x, oz + fold(z), L0.H[k] + S0, names[L0.TOP[k]]); // (the strip's plants repeat with its land)
-      if (c) for (const o of copies) land.push(x, z + o, L0.H[k], nameId(c));
+      if (c) for (const o of copies) if (Math.abs(o) <= PER) land.push(x, z + o, L0.H[k], nameId(c)); // (plants: a lane either way is plenty)
     }
   return {
     ox,
@@ -385,6 +425,7 @@ function build({ tile, files: texts, patterns, opt }) {
     faces: F.out(),
     trees: new Float32Array(trees),
     copies: PER ? copies : null,
+    stretch: PER ? { per: PER, ch: CH } : null,
     ms: performance.now() - t0,
   };
 }

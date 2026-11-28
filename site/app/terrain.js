@@ -49,6 +49,42 @@ const repeat = mat => {
   return mat;
 };
 
+// the strip's faces come split into stretches down the lane ('key#n'): each key's stretches joined in order, with where each starts
+function joinStretches(faces, { per, ch }) {
+  const n = per / ch,
+    by = new Map();
+  for (const [k, f] of Object.entries(faces)) {
+    const [key, c] = k.split('#');
+    (by.get(key) || by.set(key, []).get(key))[+c] = f;
+  }
+  const out = {};
+  for (const [key, parts] of by) {
+    const at = new Uint32Array(n + 1),
+      len = parts.reduce((t, f) => t + (f ? f.uv.length / 2 : 0), 0),
+      j = {
+        pos: new Float32Array(len * 3),
+        uv: new Float32Array(len * 2),
+        nor: new Int8Array(len * 3),
+        cell: new Float32Array(len * 2),
+        at,
+      };
+    let v = 0;
+    for (let c = 0; c < n; c++) {
+      at[c] = v;
+      const f = parts[c];
+      if (!f) continue;
+      j.pos.set(f.pos, v * 3);
+      j.uv.set(f.uv, v * 2);
+      j.nor.set(f.nor, v * 3);
+      j.cell.set(f.cell, v * 2);
+      v += f.uv.length / 2;
+    }
+    at[n] = v;
+    out[key] = j;
+  }
+  return out;
+}
+
 // the land: the worker's faces ('Name|top|variant', 'Name|side', 'water', 'lava') as meshes on the blocks' own materials.
 // parts(name) -> the block's [{ geo, mat }] (mat: [+x, -x, top, bottom, +z, -z] for a cube)
 // data.copies (the strip): the faces are one lane length of land, laid again at each of these z offsets (blocks); the copies share
@@ -56,7 +92,7 @@ const repeat = mat => {
 export async function land(data, { parts, water, lava }) {
   const g = new THREE.Group(),
     copies = data.copies || [0];
-  for (const [k, f] of Object.entries(data.faces)) {
+  for (const [k, f] of Object.entries(data.stretch ? joinStretches(data.faces, data.stretch) : data.faces)) {
     let mat = null;
     if (k === 'water') mat = water ? (await water())[0].mat : null;
     else if (k === 'lava') mat = lava ? (await lava())[0].mat : null;
@@ -83,9 +119,11 @@ export async function land(data, { parts, water, lava }) {
       geo.setAttribute('uv', uv);
       geo.setAttribute('normal', nor);
       geo.setAttribute('landC', new THREE.BufferAttribute(cell, 2));
-      if (!sphere) geo.computeBoundingSphere(), (sphere = geo.boundingSphere);
-      else geo.boundingSphere = sphere.clone();
+      // its bounds: all the land round the middle (working them out ran over every corner of a big land in one go)
+      if (!sphere) sphere = new THREE.Sphere(new THREE.Vector3(), 4096 * BLOCK);
+      geo.boundingSphere = sphere.clone();
       const m = new THREE.Mesh(geo, repeat(mat));
+      if (f.at) m.userData.zs = { at: f.at, dz, ...data.stretch }; // where each stretch's faces start (figure.js hideFar)
       m.position.z = dz;
       m.updateMatrix();
       m.matrixAutoUpdate = false;
@@ -95,6 +133,61 @@ export async function land(data, { parts, water, lava }) {
     }
   }
   return g;
+}
+
+// ---- the strip: drawing only what the haze leaves in sight
+// its land is laid five lanes long, each copy's faces in order down the lane (land): of each only the stretch nearer the camera
+// than the haze's far edge (far) is drawn (past that the haze hides it whole), and of the trees (inLane) only the run of them there
+export function hideFar(w, cam, far) {
+  const g = w?.userData.landGroup;
+  if (!g) return;
+  const cz = cam.position.z - w.position.z - g.position.z,
+    first = (z, v) => {
+      let lo = 0,
+        hi = z.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (z[mid] < v) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo;
+    };
+  for (const m of g.children) {
+    const t = m.userData.win;
+    if (t) {
+      // the trees: the run of them in sight packed to the front of the instances
+      const a = first(t.z, cz - far - t.reach),
+        b = first(t.z, cz + far + t.reach);
+      if (a !== t.a || b !== t.b) {
+        m.instanceMatrix.array.set(t.all.subarray(a * 16, b * 16));
+        m.instanceMatrix.needsUpdate = true;
+        m.count = b - a;
+        t.a = a;
+        t.b = b;
+      }
+      m.visible = b > a;
+    }
+    const r = m.userData.zs;
+    if (!r) continue;
+    const { at, dz, per, ch } = r,
+      n = at.length - 1,
+      c0 = Math.max(0, Math.floor(((cz - far - dz) / BLOCK + per / 2 - 8) / ch)),
+      c1 = Math.min(n - 1, Math.floor(((cz + far - dz) / BLOCK + per / 2 + 8) / ch));
+    m.visible = c0 <= c1 && at[c1 + 1] > at[c0];
+    if (m.visible) m.geometry.setDrawRange(at[c0], at[c1 + 1] - at[c0]);
+  }
+}
+// a strip tree model's instances (matrices ms, reach in blocks), in order down the lane so hideFar can draw just a run of them
+export function inLane(im, ms, reach) {
+  ms.sort((a, b) => a.elements[14] - b.elements[14]);
+  ms.forEach((m, i) => im.setMatrixAt(i, m));
+  im.userData.win = {
+    all: im.instanceMatrix.array.slice(),
+    z: Float32Array.from(ms, m => m.elements[14]),
+    reach: reach * BLOCK,
+    a: 0,
+    b: ms.length,
+  };
 }
 
 // ---- trees
@@ -166,9 +259,10 @@ export async function treeModel(prefab, { parts, turnOf, known }) {
   const blocks = prefab.blocks.filter(b => known(b.name)),
     trunks = blocks.filter(b => /Trunk|Log|Stem|Wood/.test(b.name)),
     lift = trunks.length ? -Math.min(...trunks.map(b => b.y)) : -Math.min(0, ...blocks.map(b => b.y)),
-    cubeAt = new Map(),
+    cubeAt = new Set(), // cube blocks by place, as one number (a string key per face was most of a tree's time)
+    at = (x, y, z) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512),
     list = await Promise.all(blocks.map(async b => ({ b, p: await parts(b.name).catch(() => null) })));
-  for (const { b, p } of list) if (p && Array.isArray(p[0].mat)) cubeAt.set(b.x + ',' + (b.y + lift) + ',' + b.z, b.name);
+  for (const { b, p } of list) if (p && Array.isArray(p[0].mat)) cubeAt.add(at(b.x, b.y + lift, b.z));
   const byMat = new Map(),
     add = (mat, pos, nor, uv) => {
       let q = byMat.get(mat);
@@ -197,7 +291,7 @@ export async function treeModel(prefab, { parts, turnOf, known }) {
         const dx = Math.round(N.x),
           dy = Math.round(N.y),
           dz = Math.round(N.z),
-          nb = cubeAt.get(b.x + dx + ',' + (y + dy) + ',' + (b.z + dz));
+          nb = cubeAt.has(at(b.x + dx, y + dy, b.z + dz));
         if (nb) continue;
         const pos = [],
           nor = [];
@@ -235,19 +329,22 @@ export async function treeModel(prefab, { parts, turnOf, known }) {
   }
   const geo = new THREE.BufferGeometry(),
     mats = [],
-    pos = [],
-    nor = [],
-    uv = [];
+    n = [...byMat.values()].reduce((t, q) => t + q.pos.length / 3, 0),
+    pos = new Float32Array(n * 3),
+    nor = new Int8Array(n * 3),
+    uv = new Float32Array(n * 2);
+  let v = 0;
   for (const [mat, q] of byMat) {
-    geo.addGroup(pos.length / 3, q.pos.length / 3, mats.length);
+    geo.addGroup(v, q.pos.length / 3, mats.length);
     mats.push(mat);
-    pos.push(...q.pos);
-    nor.push(...q.nor);
-    uv.push(...q.uv);
+    pos.set(q.pos, v * 3);
+    nor.set(q.nor, v * 3);
+    uv.set(q.uv, v * 2);
+    v += q.pos.length / 3;
   }
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.Int8BufferAttribute(nor, 3, true));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3, true));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.computeBoundingBox();
   geo.computeBoundingSphere();
   return { geo, mats, reach, tall };

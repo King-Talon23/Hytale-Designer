@@ -5,7 +5,7 @@ import * as game from './game.js';
 import { FIELDS } from './game.js';
 import { BLOCKS, SET_PIECES, SCENES } from './scene-data.js';
 import { loose, refsOf } from './worldgen.js';
-import { plan as planLand, land as landMeshes, treeModel, picture, billboards, breathe, LIFT } from './terrain.js';
+import { plan as planLand, land as landMeshes, treeModel, picture, billboards, breathe, inLane, hideFar, LIFT } from './terrain.js';
 import { createStrip } from './portal.js';
 // the strip and its portals: a prototype, on local test pages with ?strip only
 const STRIP = typeof location !== 'undefined' && location.hostname.endsWith('localhost') && /[?&]strip\b/.test(location.search),
@@ -1215,9 +1215,10 @@ async function buildWorld(sc, tint, renderer) {
         levels: STRIP
           ? [
               // long bands down the lane, as long as the haze is deep and a lane more, so going round the lane changes nothing seen
-              [1, 96, 900],
-              [2, 192, 900],
-              [4, 768, 900],
+              // (laid 5 times; the page draws only the stretches the haze leaves in sight, see hideFar)
+              [1, 96, 1100],
+              [2, 192, 1100],
+              [4, 768, 1100],
             ]
           : LAND,
         treeR: LAND_EDGE * 0.8,
@@ -1272,7 +1273,8 @@ async function buildWorld(sc, tint, renderer) {
           mats = Array.isArray(mats) ? mats.map(m => nearPlant(m, nearU, bb)) : nearPlant(mats, nearU, bb);
         }
         const im = new THREE.InstancedMesh(md.geo, mats, near[k].length);
-        near[k].forEach((m, i) => im.setMatrixAt(i, m));
+        if (STRIP) inLane(im, near[k], md.reach);
+        else near[k].forEach((m, i) => im.setMatrixAt(i, m));
         im.frustumCulled = false;
         g.add(im);
       }
@@ -1894,6 +1896,7 @@ export function stage(canvas, Controls) {
     stepCam(now);
     waveStep(now);
     hazeStep(now);
+    if (strip && scene.fog) for (const w of [world, wave?.old]) hideFar(w, cam, scene.fog.far);
     {
       const d = cam.position.distanceTo(ctl.target),
         n = Math.min(40, Math.max(1, d / 30), strip ? strip.nearCap() : Infinity);
