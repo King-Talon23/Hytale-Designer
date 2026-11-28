@@ -23,11 +23,11 @@ import javax.annotation.Nonnull;
  * The in-game wardrobe: the open Lumberjack wardrobe with two racks. The top one holds the player's own skin (the in-game preset
  * slots join it once Hytale allows sign-in); the bottom one the skins saved in the website's Locker ("My skins" in the skins folder),
  * all on one rail that slides along under the mouse wheel when the pointer is on it (a controller moves between the racks and along
- * them with the game's own focus moves), each on a hook with the picture the site saves beside it. A click
- * wears that skin (the mod writes Wearing.json, so custom pieces and the keepOwn rule work as from the site); the own skin gives the
- * real one back. The worn skin and the one under the pointer are lifted off the rail on their hangers and pop
- * out bigger. Opened by using the
- * Designer Wardrobe block, or any of the game's wardrobes in WardrobeSets (each in its own look); no commands.
+ * them with the game's own focus moves), each on a hook with the picture the site saves beside it. Pointing at a skin with the mouse
+ * lifts it off the rail on its hanger and pops it out bigger, as the worn one is; choosing it (left click, Enter,
+ * or A) wears it and closes the wardrobe (the mod writes Wearing.json, so custom pieces and the keepOwn rule work as from the
+ * site); the own skin gives the real one back. Opened by using the Designer Wardrobe block, or any of the game's wardrobes in
+ * WardrobeSets (each in its own look); no commands.
  */
 final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
     static final String PAGE_ID = "HytaleDesigner_Wardrobe";
@@ -92,9 +92,10 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
             case "Enter" -> hovered = i;
             case "Leave" -> { if (hovered == i) hovered = -2; }
             case "Wear" -> {
-                try { if (i == -1) wardrobe.wearOwn(); else wardrobe.wear(looks.get(i)); status = ""; }
-                catch (Exception ex) { status = "Could not change: " + ex.getMessage(); }
                 if (i >= 0 && spot != null) wardrobe.leavePage(spot, i);
+                try { if (i == -1) wardrobe.wearOwn(); else wardrobe.wear(looks.get(i)); }
+                catch (Exception ex) { status = "Could not change: " + ex.getMessage(); break; }
+                close(); return;                                // chosen: the wardrobe shuts, the player walks off in it
             }
             default -> { return; }
         }
