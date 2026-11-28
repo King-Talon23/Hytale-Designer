@@ -3,7 +3,8 @@
 # the Locker rack is one rail that slides along under the mouse wheel (user 11-28; Wardrobe.ui's #Grid).
 # Lumberjack is the Designer Wardrobe's look (Wardrobe.ui, hand-kept); every other set in SETS gets its own art and a Wardrobe_<Set>.ui
 # made from Wardrobe.ui with that art's numbers (the mod opens it from that vanilla wardrobe; keep SETS in step with Wardrobe.java).
-# Writes name@2x.png into the mod's UI folder and prints the layout (UI units) of each set.
+# Writes name@2x.png (the body, doors left out) and the door pictures the screen opens with into the mod's UI folder, and prints
+# the layout (UI units) of each set. --swing redoes the door pictures (wardrobe-doors.json keeps their places).
 # python dev/tools/render-wardrobe.py [--set <Set>[,<Set>]] [--blender <blender.exe>] [--assets <Assets.zip>]
 import json, os, subprocess, sys, tempfile, zipfile
 from PIL import Image
@@ -182,9 +183,83 @@ def render(name, model, tex, cam, **over):
     if im.height % 2: im = im.crop((0, 0, im.width, im.height + 1))
     render.box = (box[0], box[1], box[0] + im.width, box[1] + im.height)
     # stored at one pixel per UI unit: a full @2x picture this big came out scrambled in game (the client's UI atlas)
-    if '--keep-art' not in sys.argv:                    # --keep-art: the layouts only, the art as it is
+    if '--keep-art' not in sys.argv and not name.startswith('Wardrobe'):   # the wardrobes' own pictures come from swing()
         im.resize((im.width // 2, im.height // 2), Image.LANCZOS).save(os.path.join(OUT, name + '@2x.png'), optimize=True)
     return im, {k: [[(p[0] - box[0]) / 2, (p[1] - box[1]) / 2] for p in v] for k, v in marks.items()}
+
+
+# The opening: the screen opens with the doors shut and the page folds them open on their hinges (WardrobePage steps each door's
+# width: the shut front narrows to the hinge, then the open inside widens out from it). Every picture here sits in the client's one
+# UI atlas with the game's own, which this mod nearly fills (too much and the game's own pictures go missing), so: the body is drawn
+# without its doors and cropped to itself (name@2x.png), and each side's doors, open and shut, are cropped pictures at DOOR_RES
+# (name_OpenL@2x.png, name_ShutL@2x.png, ...). render-wardrobe.py writes their places into the layout's @doors and @swing blocks.
+DOORS = ['Door-L', 'Door-R']
+DOOR_RES = 0.5                                       # door picture pixels per UI unit (the body is 1): plank texels stay crisp enough
+
+
+def shot(name, model, tex, cam, w0, **over):
+    # the render as it comes (no crop), at the art's render size (w0 x 2000)
+    cfg = {'model': model, 'texture': tex, 'out': os.path.join(tmp, name + '.png'), 'width': w0, 'height': 2000,
+           'samples': 24 if '--fast' in sys.argv else 128, 'pose': {'Door-L': {'yaw': DOOR}, 'Door-R': {'yaw': -DOOR}},
+           'lights': {'key': 3.6, 'fill': 0.6, 'rim': 1.0}, 'camera': cam}
+    cfg.update(over); cj = os.path.join(tmp, name + '.json'); json.dump(cfg, open(cj, 'w'))
+    subprocess.run([BLENDER, '-b', '-P', os.path.join(HERE, 'blockyblend.py'), '--', cj], check=True, capture_output=True)
+    return Image.open(cfg['out']).convert('RGBA')
+
+
+def door_only(full, mask):
+    # the full render's pixels where the doors are drawn (their shadows on the inside stay out, so the skins are never covered)
+    from PIL import ImageChops
+    r, g, b, a = full.split()
+    return Image.merge('RGBA', (r, g, b, ImageChops.darker(a, mask.split()[3])))
+
+
+def swing(name, model, tex, cam, box, split_x, **over):
+    """box: the art's crop in render pixels (2 per UI unit); split_x: where the doors meet, in UI units.
+    Returns the places (UI units, in the art) of the body and of each side's open and shut doors."""
+    w0 = over.pop('width', 2400)
+    nox = {**over, 'extra': []}                        # the doors' outline: no rails
+    cut = lambda im: im.crop(box)
+    out = {}
+
+    def save(im, file, res):                           # crops to what is drawn; returns its place in UI units
+        bb = im.getbbox(); bb = (bb[0] - bb[0] % 2, bb[1] - bb[1] % 2, bb[2] + bb[2] % 2, bb[3] + bb[3] % 2)
+        pc = im.crop(bb); pc.resize((max(1, round(pc.width * res / 2)), max(1, round(pc.height * res / 2))), Image.LANCZOS).save(os.path.join(OUT, file), optimize=True)
+        return [bb[0] // 2, bb[1] // 2, (bb[2] - bb[0]) // 2, (bb[3] - bb[1]) // 2]
+
+    out['body'] = save(cut(shot(name + '_bare', model, tex, cam, w0, hide=DOORS, **over)), name + '@2x.png', 1)
+    for state, yaw in (('Open', DOOR), ('Shut', 0)):
+        pose = {'Door-L': {'yaw': yaw}, 'Door-R': {'yaw': -yaw}}
+        d = door_only(cut(shot('%s_%s' % (name, state), model, tex, cam, w0, pose=pose, **over)),
+                      cut(shot('%s_%sm' % (name, state), model, tex, cam, w0, pose=pose, only=DOORS, samples=4, **nox)))
+        W, H = d.size; sx = round(split_x * 2)
+        for side, (x0, x1) in (('L', (0, sx)), ('R', (sx, W))):
+            one = Image.new('RGBA', (W, H)); one.paste(d.crop((x0, 0, x1, H)), (x0, 0))
+            out.setdefault(side, {})[state.lower()] = save(one, '%s_%s%s@2x.png' % (name, state, side), DOOR_RES)
+    return out
+
+
+def swing_ui(sfx, W, H, sw):
+    # the body and the open doors under the racks (the open ones shown once folded out), the shut doors over them
+    g = lambda id_, at, pic, hidden=False: (['      Group #%s {' % id_, '        Anchor: (Left: %d, Top: %d, Width: %d, Height: %d);' % tuple(at),
+                                             '        Background: (TexturePath: "%s");' % pic] + (['        Visible: false;'] if hidden else []) + ['      }'])
+    doors = ['      // @doors {'] + g('Body', sw['body'], 'Wardrobe%s.png' % sfx)
+    for s in 'LR': doors += g('Open' + s, sw[s]['open'], 'Wardrobe%s_Open%s.png' % (sfx, s), True)
+    sp = ['      // @swing {']
+    for s in 'LR': sp += g('Shut' + s, sw[s]['shut'], 'Wardrobe%s_Shut%s.png' % (sfx, s))
+    return '\n'.join(doors + ['      // @doors }']), '\n'.join(sp + ['      // @swing }'])
+
+
+def put_swing(s, doors, sp):
+    import re
+    s, n1 = re.subn(r'[ ]*// @doors \{.*?// @doors \}', lambda _: doors, s, flags=re.S)
+    s, n2 = re.subn(r'[ ]*// @swing \{.*?// @swing \}', lambda _: sp, s, flags=re.S)
+    if (n1, n2) != (1, 1): sys.exit('Wardrobe.ui needs one // @doors {} and one // @swing {} block')
+    return s
+
+
+SWINGS_FILE = os.path.join(HERE, 'wardrobe-doors.json')
+SWINGS = json.load(open(SWINGS_FILE)) if os.path.isfile(SWINGS_FILE) else {}
 
 
 def make(set_name, c):
@@ -219,6 +294,13 @@ def make(set_name, c):
     lay = {'art': [art.width // 2, art.height // 2], 'interior': [round(ix0), round(iy0), iw, round(iy1 - iy0)],
            'rack_x': c.get('rack_x', round(ix0 + (iw - RACK_UI) / 2))}
     if own: lay['own'], lay['grid'] = [lay['rack_x'], round(m['own'][0][1])], [lay['rack_x'], round(iy0)]   # else the own rack sits over the Locker rack
+    if '--swing' in sys.argv or set_name not in SWINGS:
+        SWINGS[set_name] = swing('Wardrobe' + sfx, model, tex, cam, box, (ix0 + ix1) / 2, **fw, extra=ex)
+        json.dump(SWINGS, open(SWINGS_FILE, 'w'), indent=1)
+    lay['swing'] = SWINGS[set_name]
+    if set_name == 'Lumberjack':                         # Wardrobe.ui is hand-kept: only its opening blocks are written
+        f = os.path.join(OUT, 'Wardrobe.ui'); u_ = put_swing(open(f, encoding='utf-8').read(), *swing_ui('', *lay['art'], lay['swing']))
+        open(f, 'w', encoding='utf-8', newline='\n').write(u_)
     if set_name != 'Lumberjack': write_ui(set_name, lay)   # Wardrobe.ui (Lumberjack) is hand-kept
     return lay
 
@@ -234,7 +316,6 @@ def write_ui(set_name, lay):
              (r'Anchor: \(Width: \d+, Height: \d+\);', 'Anchor: (Width: %d, Height: %d);' % (W, H + 66), 1),
              (r'Anchor: \(Left: 0, Top: 0, Width: \d+, Height: 40\);', 'Anchor: (Left: 0, Top: 0, Width: %d, Height: 40);' % W, 1),
              (r'Anchor: \(Left: 0, Top: 40, Width: \d+, Height: \d+\);', 'Anchor: (Left: 0, Top: 40, Width: %d, Height: %d);' % (W, H), 1),
-             (r'"Wardrobe\.png"', '"Wardrobe%s.png"' % sfx, 1),
              (r'Anchor: \(Left: \d+, Top: \d+, Width: 300, Height: 18\);', 'Anchor: (Left: %d, Top: %d, Width: 300, Height: 18);' % (ox + 8, oy + 2), 1),
              (r'Anchor: \(Left: \d+, Top: \d+, Width: 94, Height: 200\);(\s*Button #OwnCard)', r'Anchor: (Left: %d, Top: %d, Width: 94, Height: 200);\g<1>' % (ox, oy), 1),
              (r'Anchor: \(Left: \d+, Top: \d+, Width: 376, Height: 200\);', 'Anchor: (Left: %d, Top: %d, Width: 376, Height: 200);' % (ox + 94, oy), 1),   # #Presets
@@ -244,6 +325,7 @@ def write_ui(set_name, lay):
     for pat, rep, count in swaps:
         s, n = re.subn(pat, rep, s)
         if n != count: sys.exit('Wardrobe.ui changed shape: %r matched %d times, not %d' % (pat, n, count))
+    s = put_swing(s, *swing_ui(sfx, W, H, lay['swing']))   # after the swaps: a sprite's place could look like one of theirs
     open(os.path.join(OUT, 'Wardrobe%s.ui' % sfx), 'w', encoding='utf-8', newline='\n').write(s)
 
 

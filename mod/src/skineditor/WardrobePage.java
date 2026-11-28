@@ -17,6 +17,8 @@ import com.hypixel.hytale.server.core.universe.PlayerRef;
 import com.hypixel.hytale.server.core.universe.world.storage.EntityStore;
 
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import javax.annotation.Nonnull;
 
 /**
@@ -26,8 +28,8 @@ import javax.annotation.Nonnull;
  * them with the game's own focus moves), each on a hook with the picture the site saves beside it. Pointing at a skin with the mouse
  * lifts it off the rail on its hanger and pops it out bigger, as the worn one is; choosing it (left click, Enter,
  * or A) wears it and closes the wardrobe (the mod writes Wearing.json, so custom pieces and the keepOwn rule work as from the
- * site); the own skin gives the real one back. Opened by using the Designer Wardrobe block, or any of the game's wardrobes in
- * WardrobeSets (each in its own look); no commands.
+ * site); the own skin gives the real one back. It opens with the doors shut and folds them open on their hinges. Opened by
+ * using the Designer Wardrobe block, or any of the game's wardrobes in WardrobeSets (each in its own look); no commands.
  */
 final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
     static final String PAGE_ID = "HytaleDesigner_Wardrobe";
@@ -42,6 +44,9 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
     static final String NO_PIC = "UI/Custom/Pages/Memories/MissingIcon.png";
     private List<Wardrobe.Look> looks = List.of();
     private String status = "";
+    private volatile boolean gone;                              // closed or dismissed: no more updates for this page
+    static final int FOLD_STEPS = 12, FOLD_STEP_MS = 40, FOLD_HOLD_MS = 120;   // the doors shut a moment, then half a second to open
+    static final double DOOR_OPEN = 160;                        // degrees the open doors are drawn at (render-wardrobe.py's DOOR)
 
     WardrobePage(PlayerRef who, Wardrobe wardrobe, String layout, String spot) {
         super(who, CustomPageLifetime.CanDismissOrCloseThroughInteraction, Event.CODEC);
@@ -73,7 +78,68 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
         ui.set("#Count.Text", looks.size() + " / 50");
         ui.set("#Empty.Visible", looks.isEmpty());
         render(ui);
+        var world = store.getExternalData().getWorld();
+        int[][] doors = doorPlaces(layout);
+        if (doors != null) for (int k = 1; k <= FOLD_STEPS; k++) {
+            int step = k;
+            CompletableFuture.delayedExecutor(FOLD_HOLD_MS + (long) k * FOLD_STEP_MS, TimeUnit.MILLISECONDS)
+                .execute(() -> world.execute(() -> { if (showing(ref, store)) fold(doors, step); }));
+        }
     }
+
+    /** this page is still the one the player has open (an update meant for it must never reach another page) */
+    private boolean showing(Ref<EntityStore> ref, Store<EntityStore> store) {
+        try {
+            if (gone || !ref.isValid()) return false;
+            var p = store.getComponent(ref, com.hypixel.hytale.server.core.entity.entities.Player.getComponentType());
+            return p != null && p.getPageManager().getCustomPage() == this;
+        } catch (Exception e) { return false; }
+    }
+
+    static final String[] DOOR_IDS = {"ShutL", "OpenL", "ShutR", "OpenR"};
+
+    /** each door picture's place in the layout (render-wardrobe.py writes them), or null when the layout has none */
+    static int[][] doorPlaces(String layout) {
+        try (var in = WardrobePage.class.getResourceAsStream("/Common/UI/Custom/" + layout)) {
+            if (in == null) return null;
+            String ui = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+            int[][] out = new int[DOOR_IDS.length][];
+            for (int i = 0; i < DOOR_IDS.length; i++) {
+                var m = java.util.regex.Pattern.compile("Group #" + DOOR_IDS[i] + " \\{\\s*Anchor: \\(Left: (-?\\d+), Top: (-?\\d+), Width: (\\d+), Height: (\\d+)\\)").matcher(ui);
+                if (!m.find()) return null;
+                out[i] = new int[] {Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)), Integer.parseInt(m.group(4))};
+            }
+            return out;
+        } catch (Exception e) { return null; }
+    }
+
+    /** one step of the doors folding open: eased out to DOOR_OPEN; up to 90 degrees the shut front narrows to its hinge (the
+     *  wardrobe's outer edge), past it the open inside widens out from there (as wide as drawn at DOOR_OPEN) */
+    private void fold(int[][] d, int step) {
+        if (gone) return;
+        double t = (double) step / FOLD_STEPS, a = Math.toRadians(DOOR_OPEN * (1 - Math.pow(1 - t, 2.2)));
+        boolean out = Math.cos(a) <= 0;
+        double shut = Math.max(0, Math.cos(a)), open = Math.max(0, -Math.cos(a) / -Math.cos(Math.toRadians(DOOR_OPEN)));
+        UICommandBuilder ui = new UICommandBuilder();
+        for (int i = 0; i < DOOR_IDS.length; i++) {
+            int[] p = d[i]; boolean left = i < 2, isShut = i % 2 == 0;
+            boolean show = isShut ? !out : out;
+            ui.set("#" + DOOR_IDS[i] + ".Visible", show);
+            if (!show) continue;
+            int w = Math.max(1, (int) Math.round(p[2] * (isShut ? shut : open)));
+            int[] sh = d[left ? 0 : 2];                               // the shut picture: its outer edge is the hinge
+            int shutHinge = left ? sh[0] : sh[0] + sh[2];
+            if (isShut) ui.setObject("#" + DOOR_IDS[i] + ".Anchor", box(left ? shutHinge : shutHinge - w, p[1], w, p[3]));
+            else {                                                    // the open picture's hinge edge is drawn a little off the shut one's: slide across
+                int openHinge = left ? p[0] + p[2] : p[0], hinge = (int) Math.round(shutHinge + (openHinge - shutHinge) * open);
+                ui.setObject("#" + DOOR_IDS[i] + ".Anchor", box(left ? hinge - w : hinge, p[1], w, p[3]));
+            }
+        }
+        try { sendUpdate(ui, null, false); } catch (Exception ignored) { }
+    }
+
+    @Override
+    public void onDismiss(@Nonnull Ref<EntityStore> ref, @Nonnull Store<EntityStore> store) { gone = true; super.onDismiss(ref, store); }
 
     private static void bind(UIEventBuilder ev, String sel, String slot) {
         ev.addEventBinding(CustomUIEventBindingType.Activating, sel, EventData.of("Type", "Wear").append("Slot", slot), false);
@@ -95,7 +161,7 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
                 if (i >= 0 && spot != null) wardrobe.leavePage(spot, i);
                 try { if (i == -1) wardrobe.wearOwn(); else wardrobe.wear(looks.get(i)); }
                 catch (Exception ex) { status = "Could not change: " + ex.getMessage(); break; }
-                close(); return;                                // chosen: the wardrobe shuts, the player walks off in it
+                gone = true; close(); return;                                // chosen: the wardrobe shuts, the player walks off in it
             }
             default -> { return; }
         }

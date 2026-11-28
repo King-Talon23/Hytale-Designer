@@ -7,7 +7,7 @@
 #          box; flip turns it round to face the box's back; "<name>#2" is the second node of that name), so it swings with a door,
 #          "camera": {"target":[x,y,z], "distance": u, "yaw": deg, "pitch": deg, "lens": mm, "ortho": units or 0},
 #          "marks": {"name": [[x,y,z], ...]}, "samples": n, "no_model": true to draw only the extra boxes,
-#          "only": ["<node>", ...] to draw only those nodes of the model}
+#          "only": ["<node>", ...] to draw only those nodes of the model, "hide": ["<node>", ...] to leave those (and what hangs on them) out}
 # Writes the picture and <out>.json with each mark projected to picture pixels (for laying UI over the render).
 import bpy, sys, json, math
 import numpy as np
@@ -69,8 +69,10 @@ def box(size, stretch, off, lay, M, T, quad_normal=None):
 marks_world = {}
 FRAMES = {}; SEEN = {}
 ONLY = set(cfg.get('only', []))   # draw only these nodes (by name or 'Name#n') and what hangs on them
+HIDE = set(cfg.get('hide', []))
 def walk(n, M, T, draw=True, inside=False):
     nm_ = n.get('name'); k_ = '%s#%d' % (nm_, SEEN.get(nm_, 0) + 1)
+    draw = draw and nm_ not in HIDE and k_ not in HIDE
     inside = inside or not ONLY or nm_ in ONLY or k_ in ONLY
     p = n.get('position', {}); pos = np.array([p.get('x', 0), p.get('y', 0), p.get('z', 0)], float)
     R = qmat(n.get('orientation', {}))

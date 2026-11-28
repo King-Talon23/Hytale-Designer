@@ -35,7 +35,25 @@ $C.@PageOverlay {
 
     Group {
       Anchor: (Left: 0, Top: 40, Width: 1240, Height: 768);
-      Background: (TexturePath: "Wardrobe_Village.png");
+
+      // the wardrobe's body, its open doors (shown once folded out) and, last, its shut doors over the racks: the page folds the
+      // doors open on their hinges when the screen opens (render-wardrobe.py writes these blocks)
+      // @doors {
+      Group #Body {
+        Anchor: (Left: 273, Top: 2, Width: 694, Height: 764);
+        Background: (TexturePath: "Wardrobe_Village.png");
+      }
+      Group #OpenL {
+        Anchor: (Left: 2, Top: 65, Width: 323, Height: 455);
+        Background: (TexturePath: "Wardrobe_Village_OpenL.png");
+        Visible: false;
+      }
+      Group #OpenR {
+        Anchor: (Left: 915, Top: 65, Width: 323, Height: 455);
+        Background: (TexturePath: "Wardrobe_Village_OpenR.png");
+        Visible: false;
+      }
+      // @doors }
 
       Label {
         Anchor: (Left: 386, Top: 101, Width: 300, Height: 18);
@@ -157,6 +175,17 @@ $C.@PageOverlay {
 
       // pages: a control made on each door's inside (an arrow carved or inlaid, or the door's own hardware), rendered in the doors'
       // angle; place and size as render-wardrobe.py prints them
+
+      // @swing {
+      Group #ShutL {
+        Anchor: (Left: 295, Top: 64, Width: 318, Height: 442);
+        Background: (TexturePath: "Wardrobe_Village_ShutL.png");
+      }
+      Group #ShutR {
+        Anchor: (Left: 613, Top: 65, Width: 332, Height: 442);
+        Background: (TexturePath: "Wardrobe_Village_ShutR.png");
+      }
+      // @swing }
 
     }
 
