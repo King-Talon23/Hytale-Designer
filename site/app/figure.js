@@ -1280,7 +1280,8 @@ async function buildWorld(sc, tint, renderer) {
       }
       if (far[k].length && renderer) {
         if (!treePictures.has(pk)) treePictures.set(pk, picture(renderer, md));
-        g.add(billboards(treePictures.get(pk), far[k]));
+        const bb = billboards(treePictures.get(pk), far[k]);
+        g.add(STRIP ? inLane(bb, far[k], md.reach) : bb);
       }
     }
     mark('trees');
@@ -1306,7 +1307,7 @@ async function buildWorld(sc, tint, renderer) {
       const bb = nearU ? p.geo.boundingBox : null,
         mat = nearU ? (Array.isArray(p.mat) ? p.mat.map(m => nearPlant(m, nearU, bb)) : nearPlant(p.mat, nearU, bb)) : p.mat;
       const im = new THREE.InstancedMesh(p.geo, mat, ms.length);
-      ms.forEach((m, i) => im.setMatrixAt(i, m));
+      STRIP ? inLane(im, ms, 1) : ms.forEach((m, i) => im.setMatrixAt(i, m));
       im.frustumCulled = false;
       g.add(im);
     }
