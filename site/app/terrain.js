@@ -78,8 +78,8 @@ const repeat = mat => {
 };
 
 // faces split into shares ('key#n': the strip's stretches down the lane, or the workers' shares): each key's shares joined in order,
-// with where each starts (only a strip's stretches use that, to leave out the ones in the haze). list: several such sets (a land's
-// near ring and the rest), whose shares of a stretch go together
+// with where each starts (only a strip's stretches use that, to leave out the ones in the haze). list: several such sets, whose
+// shares of a stretch go together
 function joinShares(list) {
   const by = new Map();
   for (const faces of list)

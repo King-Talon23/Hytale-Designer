@@ -753,8 +753,7 @@ const REV_EDGE = 92 * 64, // how far a background change runs out from the chara
   WAVE_SPREAD = 1.25, // seconds from the character's feet to the mountains
   WAVE_POP = 0.42, // seconds one block takes to shrink away or pop up
   LAND_REV = 260 * 64, // past the plain the wave runs on over the land to here (scene units) ...
-  LAND_EXTRA = 0.55, // ... taking this many seconds more; further out, the land changes at that moment, deep in the haze
-  FAR_IN = 96.25 * 64; // the near ring's half size (its column middles reach 96 blocks out, the next ring's start at 96.5)
+  LAND_EXTRA = 0.55; // ... taking this many seconds more; further out, the land changes at that moment, deep in the haze
 const BLOCK = 64; // one block in the figure's units (block models are made at 32 to a block, so they are doubled)
 const SHADE = 0.72; // the scene's lights are set for the figure; scenery takes this much of them so a sunlit top shows the block's own colour
 const canvasOf = path =>
@@ -1082,9 +1081,6 @@ export function prefetchLand(sc, tint) {
   );
   while (landPlans.size > 2) landPlans.delete(landPlans.keys().next().value);
 }
-// the land in two asks, its finest ring first (rising first) and the rest after: off, as measured on a slow computer (2026-11-28) the
-// near land came 0.04-0.36 s sooner but the change froze about 20% more (its work lands in the change's busiest moment)
-const RINGS = false;
 async function workOutLand(sc, tint, key) {
   const R = 80,
     FIX = 45,
@@ -1110,9 +1106,8 @@ async function workOutLand(sc, tint, key) {
     ]),
     index = paths.filter(p => models.get(p)?.geo.attributes.position.count),
     at = p => index.indexOf(p);
-  // the finest ring first (it rises first), then the rest (terrain-worker.js build, ring): both asked at once, the near shares queued first
-  const ask = ring => ({
-    key: key + '|' + (ring || 'all'),
+  const data = await planLand({
+    key,
     tile,
     files,
     patterns: (sc.forest || []).map(f => ({
@@ -1120,7 +1115,6 @@ async function workOutLand(sc, tint, key) {
       prefabs: f.prefabs.filter(q => at(q[0]) >= 0).map(q => ({ i: at(q[0]), w: q[1], reach: models.get(q[0]).reach })),
     })),
     opt: {
-      ring,
       FIX,
       coverR: R,
       strip: STRIP,
@@ -1145,11 +1139,7 @@ async function workOutLand(sc, tint, key) {
       },
     },
   });
-  if (!RINGS) return { models, index, data: await planLand(ask(undefined)), more: null };
-  const near = planLand(ask('near')),
-    more = planLand(ask('far'));
-  more.catch(() => null); // (a failed far land is dealt with where it joins)
-  return { models, index, data: await near, more };
+  return { models, index, data };
 }
 async function buildWorld(sc, tint, renderer) {
   // An open plain that slides under moving animations in any direction for ever (ground and plants, repeating every P blocks), set
@@ -1254,7 +1244,7 @@ async function buildWorld(sc, tint, renderer) {
       took = {},
       mark = k => (took[k] = Math.round(performance.now() - t0)),
       parts = n => blockParts(n, tint),
-      { models, index, data, more } = await landPlan(sc, tint);
+      { models, index, data } = await landPlan(sc, tint);
     mark('worker');
     const g = await landMeshes(data, { parts, water: waterParts, lava: lavaParts, renderer });
     mark('mesh');
@@ -1290,19 +1280,6 @@ async function buildWorld(sc, tint, renderer) {
     }
     mark('plants');
     g.userData.took = took; // for local tests: where the land's time went
-    // the land past the finest ring, worked out after it: its meshes are made once this group has joined (so the two never compete
-    // for the page's time), and join it (setBackdrop, joinFar)
-    g.userData.more =
-      more &&
-      (() =>
-        more
-          .then(async fd => {
-            const f = await landMeshes(fd, { parts, water: waterParts, lava: lavaParts, renderer });
-            await addTrees(fd.trees, f, models, index);
-            mark('far');
-            return f;
-          })
-          .catch(e => (console.warn('far land', e), null)));
     return g;
   };
   const landReady = sc.tile && !SEA ? makeLand().catch(e => (console.warn('land', e), null)) : Promise.resolve(null);
@@ -1574,8 +1551,6 @@ export function stage(canvas, Controls) {
     dur: { value: WAVE_POP },
     landEdge: { value: LAND_REV },
     lt: { value: 0 },
-    ft: { value: 0 }, // the far land's clock (it is worked out after the near land, see joinFar) ...
-    farIn: { value: new THREE.Vector2(FAR_IN, STRIP ? 1e9 : FAR_IN) }, // ... past these (x, z: the near ring's half size)
     landExtra: { value: LAND_EXTRA },
   };
   let wave = null; // a background change on its way out (see setBackdrop)
@@ -3146,7 +3121,6 @@ export function stage(canvas, Controls) {
       f = k * k * k * (k * (k * 6 - 15) + 10);
     REV.t.value = s;
     REV.lt.value = wave.landAt == null ? 0 : Math.max(0, (now - wave.landAt) / 1000);
-    REV.ft.value = wave.farAt == null ? 0 : Math.max(0, (now - wave.farAt) / 1000);
     REV.r.value =
       REV_EDGE * Math.pow(Math.min(1, Math.max(0, s - WAVE_POP * 0.4) / WAVE_SPREAD), 1 / 0.6); /* where the blocks are half way */
     skyFade(sky, f);
@@ -3155,27 +3129,7 @@ export function stage(canvas, Controls) {
       sky ? 1 : 1 - f
     ); /* the new sky is drawn over the old one and fades in; going to the Studio, the old one fades out */
     // over when the plain's wave and the land's have both run (a land that never comes is given up on after a while)
-    if (s >= WAVE_ALL && ((REV.lt.value >= WAVE_ALL && REV.ft.value >= WAVE_ALL) || s > WAVE_ALL + 8)) waveEnd();
-  }
-  // the far land joins its near land's group. In a change of place it runs on its own clock: the near land's if it came in time (its
-  // inner edge is due FAR_DUE s into the land's wave), else from just before that edge, so it rises behind the near land, never pops
-  const FAR_DUE =
-    WAVE_SPREAD * Math.pow(Math.min(1, FAR_IN / REV_EDGE), 0.6) +
-    LAND_EXTRA * Math.min(1, Math.max(0, (FAR_IN - REV_EDGE) / (LAND_REV - REV_EDGE)));
-  function joinFar(built, g, f) {
-    const now = wave?.newWorld === built;
-    if (now) {
-      const t = performance.now();
-      wave.farAt = t - Math.min(wave.landAt == null ? 0 : (t - wave.landAt) / 1000, FAR_DUE) * 1000;
-    }
-    if (!f) return;
-    if (world !== built || g.parent !== built) return disposeTree(f);
-    const made = now ? dress(f, true, true) : null;
-    for (const m of [...f.children]) g.add(m);
-    if (now) {
-      wave.dressed.push([g, made]);
-      if (made.size) renderer.compile(g, cam, scene);
-    } else readyToLeave();
+    if (s >= WAVE_ALL && (REV.lt.value >= WAVE_ALL || s > WAVE_ALL + 8)) waveEnd();
   }
   const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   // animate: spread the change out from the character (a pick from the menu), rather than swap at once (opening the page)
@@ -3221,19 +3175,18 @@ export function stage(canvas, Controls) {
     const startWave = () => {
       if (!goWave) return;
       const oldLand = oldWorld?.userData.landGroup;
-      wave = { old: oldWorld, oldSky, grid: !oldSky, dressed: [], at: null, landAt: null, farAt: null, newWorld: world };
+      wave = { old: oldWorld, oldSky, grid: !oldSky, dressed: [], at: null, landAt: null, newWorld: world };
       wave.dressed.push(
         [oldWorld, dress(oldWorld, false, false, oldLand)],
         [oldLand, dress(oldLand, false, true)],
         [world, dress(world, true)]
       );
-      if (!world?.userData.landReady) wave.landAt = wave.farAt = performance.now(); // nothing to wait for: the old land goes with the plain
+      if (!world?.userData.landReady) wave.landAt = performance.now(); // nothing to wait for: the old land goes with the plain
       if (sky) sky.renderOrder = -1;
       skyFade(sky, 0);
       grid.material.uniforms.revMode.value = oldSky ? 1 : -1; /* the Studio floor is the new side (inside the ring) or the old (outside) */
       REV.t.value = 0;
       REV.lt.value = 0;
-      REV.ft.value = 0;
       REV.r.value = 0;
       for (const [r, made] of wave.dressed)
         if (r && made.size)
@@ -3281,8 +3234,6 @@ export function stage(canvas, Controls) {
         if (g && !now && world === built) readyToLeave();
         // a land ready before the wave reaches it (about 0.7 s out) rides the same wave; a later one starts its own from now
         if (now && wave.landAt == null) wave.landAt = Math.max(wave.at ?? performance.now(), performance.now() - 700);
-        if (g?.userData.more) g.userData.more().then(f => joinFar(built, g, f));
-        else if (now) wave.farAt = wave.landAt;
       });
     }
     // the haze: clear round the character, thickening into the sky's own horizon colour by the land's edge, so the land never ends

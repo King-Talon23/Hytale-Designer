@@ -9,7 +9,7 @@ const NONE = -32768,
   BLOCK = 64,
   SKIRT = 12, // a ring's outer columns hang this many blocks of side down, so no crack shows where it meets the next ring
   LIFT = 0.004, // the land's tops sit a hair above the sliding clearing's, so the two never flicker where they overlap
-  KEEP = 12; // shares kept (a place is two here: its near ring and the rest)
+  KEEP = 6; // places kept
 const smooth = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const kept = new Map();
 
@@ -47,7 +47,7 @@ self.onmessage = async e => {
 // ---- worked-out land saved in the browser (IndexedDB), packed into one buffer and gzipped (about 6 MB a place on the strip), so
 // a place seen before, even in an earlier visit to the site, skips the working out. The key carries a fingerprint of the code and
 // the settings, so a change to either never serves an old land
-const SAVED = 96, // shares kept (a place is several: near and far, each split over the workers)
+const SAVED = 64, // shares kept (a place is several, one per worker)
   hash = t => {
     let h = 2166136261;
     for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
@@ -262,7 +262,7 @@ function plainPatch({ tile, files: texts, opt, warm }) {
 function build({ tile, files: texts, patterns, opt }) {
   const t0 = performance.now();
   const { files, T, covers } = terrainOf(tile, texts);
-  const { FIX, BL, levels, treeR, ground, under, fallback, strip, period, part, ring } = opt;
+  const { FIX, BL, levels, treeR, ground, under, fallback, strip, period, part } = opt;
   // part {w, W}: this worker's share when the land is split over W workers: bands of 32 blocks down z, every W-th one; a row's
   // neighbours are worked out too (its sides need their heights). The page joins the shares (terrain.js plan)
   const own = z => !part || ((Math.floor((z + 10240) / 32) % part.W) + part.W) % part.W === part.w;
@@ -346,12 +346,8 @@ function build({ tile, files: texts, patterns, opt }) {
   // a ring: [cell size, half its size across, half along (the strip's rings are long bands down the lane; others square). On the
   // strip only one lane length of each is worked out: the land repeats, so the page lays that piece end to end down the band
   const ZL = PER ? levels[levels.length - 1][2] || treeR : 0;
-  // ring: 'near' works out only the finest ring (with its trees and the plants), 'far' the rest, so the page can start the near land
-  // rising first; the far land, past the plain, has over a second of the wave's time before it is due (figure.js farAt)
-  for (const [li, [s, E, EZ0 = E]] of levels.entries()) {
-    if (ring === 'near' && li > 0) break;
-    const EZ = PER ? PER / 2 : EZ0,
-      skip = ring === 'far' && li === 0;
+  for (const [s, E, EZ0 = E] of levels) {
+    const EZ = PER ? PER / 2 : EZ0;
     const last = E === levels[levels.length - 1][1],
       nx = (2 * E) / s,
       nz = (2 * EZ) / s,
@@ -365,7 +361,7 @@ function build({ tile, files: texts, patterns, opt }) {
       need = j => own(row(j)) || own(row(j - 1)) || own(row(j + 1));
     for (let j = 0; j < nz; j++)
       for (let i = 0; i < nx; i++) {
-        if (skip || (part && !need(j))) break;
+        if (part && !need(j)) break;
         const x0 = -E + i * s,
           z0 = -EZ + j * s;
         if (prevE && x0 >= -prevE && x0 + s - 1 <= prevE - 1 && z0 >= -prevEZ && z0 + s - 1 <= prevEZ - 1) continue; // the finer ring has it
@@ -493,8 +489,6 @@ function build({ tile, files: texts, patterns, opt }) {
         const z = lz + m * PER,
           d = PER ? Math.max(Math.abs(lx), 0) : Math.hypot(lx, z);
         if (d > treeR || Math.abs(z) > (PER ? ZL : Infinity) || away(lx, z) < FIX + pick.reach + 2) continue;
-        // (near: inside the finest ring's square, or band on the strip; the page's wave tells them apart the same way, wave.js uFarIn)
-        if (ring && (PER ? Math.abs(lx) : Math.max(Math.abs(lx), Math.abs(z))) <= levels[0][1] !== (ring === 'near')) continue;
         const c = PER ? (c0 ||= column(lx, z, d > 192)) : column(lx, z, d > 192);
         if (c[4] !== NONE) continue; // no trees standing in water
         trees.push(lx, z, c[0], pick.i, Math.floor(((r * 7919) % 1) * 4));
@@ -543,14 +537,7 @@ function build({ tile, files: texts, patterns, opt }) {
         x = -L0.E + i,
         z = -L0.EZ + j,
         d = Math.hypot(x, z);
-      if (
-        ring === 'far' ||
-        !own(z) ||
-        L0.H[k] === NONE ||
-        L0.WL[k] !== NONE ||
-        (strip ? Math.abs(x) > opt.coverR : d < FIX || d > opt.coverR)
-      )
-        continue;
+      if (!own(z) || L0.H[k] === NONE || L0.WL[k] !== NONE || (strip ? Math.abs(x) > opt.coverR : d < FIX || d > opt.coverR)) continue;
       const c = covers(ox + x, oz + fold(z), L0.H[k] + S0, names[L0.TOP[k]]); // (the strip's plants repeat with its land)
       if (c) for (const o of copies) if (Math.abs(o) <= PER) land.push(x, z + o, L0.H[k], nameId(c)); // (plants: a lane either way is plenty)
     }

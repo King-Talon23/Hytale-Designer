@@ -1,5 +1,5 @@
 // The change-of-place wave's materials (figure.js setBackdrop): copies of block materials whose vertex shader sinks or raises each
-// block on the wave's clocks (REV: the page's uniforms; uWaveT for the plain, uLandT for the land, uFarT for the far land)
+// block on the wave's clocks (REV: the page's uniforms; uWaveT for the plain, uLandT for the land)
 import { LAND_UNIT } from './terrain.js';
 // the wave: every block of a side is drawn with a copy of its material that scales each block (instance) by the wave's clock at its
 // distance; block materials are shared between places, so the copies are what differ. When it has passed, the old place goes
@@ -7,8 +7,7 @@ import { LAND_UNIT } from './terrain.js';
 const MID = (32 * 32767).toFixed(1),
   DROP = (256 / LAND_UNIT).toFixed(9);
 export const WAVE_LAG = 0.12; // the new block starts this much after the old one, so the two never sit the same size in the same place
-// lc: the land's own clock (REV.lt), which starts when the new land is ready, so a land still being worked out never holds up the plain;
-// and REV.ft for the far land (see figure.js joinFar)
+// lc: the land's own clock (REV.lt), which starts when the new land is ready, so a land still being worked out never holds up the plain
 export const waveMat = (m, inside, lc, dz, REV) => {
   const c = m.clone(),
     own = m.userData.billboard || m.userData.nearPlant ? m.onBeforeCompile : null;
@@ -23,12 +22,10 @@ export const waveMat = (m, inside, lc, dz, REV) => {
       uLandEdge: REV.landEdge,
       uLandExtra: REV.landExtra,
       uLandT: REV.lt,
-      uFarT: REV.ft,
-      uFarIn: REV.farIn,
       uLandDz: { value: dz },
     });
     sh.vertexShader =
-      'uniform float uWaveT; uniform float uLandT; uniform float uFarT; uniform vec2 uFarIn; uniform float uLandDz; uniform float uWaveSpread; uniform float uWaveEdge; uniform float uWaveDur; uniform float uLandEdge; uniform float uLandExtra;\n' +
+      'uniform float uWaveT; uniform float uLandT; uniform float uLandDz; uniform float uWaveSpread; uniform float uWaveEdge; uniform float uWaveDur; uniform float uLandEdge; uniform float uLandExtra;\n' +
       '#ifndef USE_INSTANCING\nattribute vec2 landC;\n#endif\n' +
       sh.vertexShader.replace(
         '#include <begin_vertex>',
@@ -49,13 +46,7 @@ export const waveMat = (m, inside, lc, dz, REV) => {
             WAVE_LAG +
             ' : 0.0);',
           '#ifdef WAVE_LC',
-          '#ifdef USE_INSTANCING',
-          'vec2 waveF = waveC.xz;',
-          '#else',
-          'vec2 waveF = landC * ' + MID + ';',
-          '#endif',
-          // the far land (past the finest ring, uFarIn) is worked out after the near land, and has a clock of its own (figure.js joinFar)
-          'float waveT = abs(waveF.x) > uFarIn.x || abs(waveF.y) > uFarIn.y ? uFarT : uLandT;',
+          'float waveT = uLandT;',
           '#else',
           'float waveT = uWaveT;',
           '#endif',
