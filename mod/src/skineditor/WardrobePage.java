@@ -26,7 +26,7 @@ import javax.annotation.Nonnull;
  * slots join it once Hytale allows sign-in); the bottom one the skins saved in the website's Locker ("My skins" in the skins folder),
  * all on one rail that slides along under the mouse wheel when the pointer is on it (a controller moves between the racks and along
  * them with the game's own focus moves), each on a hook with the picture the site saves beside it. Pointing at a skin with the mouse
- * lifts it off the rail on its hanger and pops it out bigger, as the worn one is; choosing it (left click, Enter,
+ * lifts it off the rail on its hanger and pops it out bigger (the worn one is not marked: user 11-28); choosing it (left click, Enter,
  * or A) wears it at once and closes the wardrobe (the mod writes Wearing.json, so custom pieces and the keepOwn rule work as from the
  * site); the own skin gives the real one back. It opens with the doors shut and folds them open on their hinges. Opened by
  * using the Designer Wardrobe block, or any of the game's wardrobes in WardrobeSets (each in its own look); no commands.
@@ -170,25 +170,23 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
         render(ui); sendUpdate(ui, null, false);
     }
 
-    /** the worn skin and the one under the pointer are lifted with their coat hangers (hook off the rail) and pop out bigger;
+    /** the one under the pointer is lifted (the worn one is not marked: user 11-28) with their coat hangers (hook off the rail) and pop out bigger;
      *  they grow around the hanger's shoulder bar (96 below the rack's top, less the lift), so a skin never leaves its
      *  hanger. Shoulders sit 32% down a site picture and 36% down the game's own avatar picture (0.617 as wide as tall). */
     private void render(UICommandBuilder ui) {
-        String worn = wardrobe.wornName();
         for (int i = 0; i < looks.size(); i++) {
-            boolean on = looks.get(i).name().equals(worn); String card = "#Grid[" + i + "] ";
-            boolean lift = on || hovered == i; int s = lift ? 102 : 86, up = lift ? LIFT : 0;
+            String card = "#Grid[" + i + "] ";
+            boolean lift = hovered == i; int s = lift ? 102 : 86, up = lift ? LIFT : 0;
             ui.setObject(card + "#Hanger.Anchor", box(16, 23 - up, 63, 86));
             ui.setObject(card + "#Pic.Anchor", box(47 - s / 2, 96 - up - Math.round(s * 0.32f), s, s));
         }
-        boolean own = wardrobe.wearingOwn();
-        boolean lift = own || hovered == -1; int h = lift ? 108 : 92, w = Math.round(h * 0.617f), up = lift ? LIFT : 0;
+        boolean lift = hovered == -1; int h = lift ? 108 : 92, w = Math.round(h * 0.617f), up = lift ? LIFT : 0;
         ui.setObject("#OwnHanger.Anchor", box(16, 23 - up, 63, 86));
         ui.setObject("#OwnPic.Anchor", box(47 - w / 2, 96 - up - Math.round(h * 0.36f), w, h));
         ui.set("#Status.Text", status);
     }
 
-    static final int LIFT = 12;                                 // how far the worn skin's hanger is lifted off the rail
+    static final int LIFT = 12;                                 // how far the pointed-at skin's hanger is lifted off the rail
 
     private static Anchor box(int left, int top, int width, int height) {
         Anchor a = new Anchor(); a.setLeft(Value.of(left)); a.setTop(Value.of(top)); a.setWidth(Value.of(width)); a.setHeight(Value.of(height));
