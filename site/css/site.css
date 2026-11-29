@@ -2639,12 +2639,18 @@ input.hex {
   padding-top: 6px;
   border-top: 1px solid var(--line2);
 }
+.bdzrow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.bdzgo,
 .bdzhead {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 10px;
+  height: 28px;
+  padding: 0 8px;
   border: 0;
   border-radius: 3px;
   background: none;
@@ -2655,11 +2661,24 @@ input.hex {
   text-align: left;
   cursor: pointer;
 }
+.bdzgo {
+  flex: 1;
+  min-width: 0;
+  gap: 8px;
+}
+.bdzgo b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bdzgo:hover,
+.bdzgo:focus-visible,
 .bdzhead:hover,
 .bdzhead:focus-visible {
   background: #ffffff14;
   color: #fff;
 }
+.bdzgo.has,
 .bdzhead.has {
   color: var(--gold);
 }
@@ -2668,7 +2687,6 @@ input.hex {
   font-size: 9px;
 }
 .bdcount {
-  margin-left: auto;
   font-weight: 600;
   letter-spacing: 0;
   opacity: 0.6;
@@ -3257,6 +3275,7 @@ table.keys th {
 .partrow button:focus-visible,
 .skin:focus-visible,
 .bdopt:focus-visible,
+.bdzgo:focus-visible,
 .bdzhead:focus-visible {
   outline: 2px solid #7fb3ff;
   outline-offset: 1px;

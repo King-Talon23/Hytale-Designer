@@ -67,7 +67,12 @@ export function createStage(app) {
   }
   let bdShown = null,
     portalBound = false;
+  const lastInZone = {};
   const setBdShown = v => (bdShown = v);
+  const rememberZone = key => {
+    const z = game.SCENES[key]?.zone;
+    if (z != null && !game.SCENES[key]?.swim) lastInZone[String(z)] = key;
+  };
   function zoneNeighbor(key, dir) {
     const sc = game.SCENES[key];
     if (!sc || sc.swim) return null;
@@ -88,6 +93,7 @@ export function createStage(app) {
       },
       onCross: key => {
         bdShown = key;
+        rememberZone(key);
         if (!tempBd) prefs.set('se_backdrop', key);
         drawStageBtns();
       },
@@ -112,6 +118,7 @@ export function createStage(app) {
     bindPortals();
     const wave = true; /* every place spreads out from the character in the block wave, the first one too (opening the page on it) */
     bdShown = key;
+    rememberZone(key);
     if (key === 'dark') return app.st.setBackdrop(null, null, null, wave);
     const stg = $('view').parentElement,
       slow = setTimeout(() => stg.classList.add('loading'), 250); // a place that takes a moment to build says so
@@ -240,7 +247,7 @@ export function createStage(app) {
                   }
                   if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
                   e.preventDefault();
-                  const os = [...e.currentTarget.querySelectorAll('.bdopt, .bdzhead')],
+                  const os = [...e.currentTarget.querySelectorAll('.bdopt, .bdzgo, .bdzhead')],
                     i = os.indexOf(document.activeElement),
                     n = os.length;
                   os[
@@ -278,26 +285,54 @@ export function createStage(app) {
                 const zone = (z, zn) => {
                   const all = Object.entries(game.SCENES).filter(([, s]) => String(s.zone) === z && !s.swim);
                   const open = box._zone === z,
+                    has = all.some(([k]) => k === bd),
+                    pick = (lastInZone[z] && all.some(([k]) => k === lastInZone[z]) ? lastInZone[z] : all[0]?.[0]) || null,
                     tiers = [...new Set(all.map(([, s]) => s.tier))].sort((a, b) => a - b);
                   return el(
                     'div',
                     { class: 'bdzone', role: 'group', 'aria-label': zn },
                     el(
-                      'button',
-                      {
-                        class: 'bdzhead' + (all.some(([k]) => k === bd) ? ' has' : ''),
-                        'aria-expanded': String(open),
-                        'data-zone': z,
-                        onclick: e => {
-                          e.stopPropagation();
-                          box._zone = open ? '' : z;
-                          box._focus = 'zone:' + z;
-                          drawStageBtns();
+                      'div',
+                      { class: 'bdzrow' },
+                      el(
+                        'button',
+                        {
+                          class: 'bdzgo' + (has ? ' has' : ''),
+                          role: 'option',
+                          'aria-selected': String(has),
+                          'data-zone-go': z,
+                          onpointerenter: () => pick && prefetch(pick),
+                          onfocus: () => pick && prefetch(pick),
+                          onclick: e => {
+                            e.stopPropagation();
+                            if (!pick) return;
+                            box._open = false;
+                            box._focus = 'btn';
+                            tempBd = null;
+                            prefs.set('se_backdrop', pick);
+                            drawStageBtns();
+                          },
                         },
-                      },
-                      el('span', { class: 'caret', text: open ? '▾' : '▸' }),
-                      el('span', { text: zn }),
-                      el('span', { class: 'bdcount', text: String(all.length) })
+                        pick ? chip(pick) : null,
+                        el('b', { text: zn })
+                      ),
+                      el(
+                        'button',
+                        {
+                          class: 'bdzhead' + (has ? ' has' : ''),
+                          'aria-label': 'Biomes in ' + zn,
+                          'aria-expanded': String(open),
+                          'data-zone': z,
+                          onclick: e => {
+                            e.stopPropagation();
+                            box._zone = open ? '' : z;
+                            box._focus = 'zone:' + z;
+                            drawStageBtns();
+                          },
+                        },
+                        el('span', { class: 'bdcount', text: String(all.length) }),
+                        el('span', { class: 'caret', text: open ? '▾' : '▸' })
+                      )
                     ),
                     open
                       ? tiers.map(t =>
