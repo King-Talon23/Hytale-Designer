@@ -102,7 +102,7 @@ public final class SkinEditorPlugin extends JavaPlugin {
         // the in-game wardrobe: the Designer Wardrobe item opens it (no commands); every player gets one the first time they join
         for (String set : WardrobeSets.SETS)   // one page per wardrobe set, in that set's look
             com.hypixel.hytale.server.core.modules.interaction.interaction.config.server.OpenCustomUIInteraction.registerCustomPageSupplier(this, WardrobePage.class, WardrobeSets.pageId(set),
-                (ref, acc, pr, ctx) -> new WardrobePage(pr, wardrobe, WardrobeSets.layout(set), spot(ref, pr, ctx)));
+                (ref, acc, pr, ctx) -> new WardrobePage(pr, wardrobe, WardrobeSets.layout(set), spot(ref, pr, ctx), this::dressNow));
         getEventRegistry().registerGlobal(com.hypixel.hytale.server.core.event.events.player.PlayerReadyEvent.class, e -> {
             Ref<EntityStore> r = e.getPlayerRef(); if (r == null || !r.isValid()) return;
             r.getStore().getExternalData().getWorld().execute(() -> giveWardrobe(r));
@@ -188,10 +188,15 @@ public final class SkinEditorPlugin extends JavaPlugin {
             UUID me = localPlayer(); if (me == null) return;
             PlayerRef pr = Universe.get().getPlayer(me); if (pr == null) return;
             Ref<EntityStore> ref = pr.getReference(); if (ref == null || !ref.isValid()) return;
-            Wearing want = readWearing(); Map<String, Asset> all = assets();
-            World w = ref.getStore().getExternalData().getWorld();
-            w.execute(() -> { try { apply(ref.getStore(), ref, me, want, all); } catch (Exception e) { getLogger().atWarning().log("[Hytale Designer Sync] could not dress: " + e); } });
+            Map<String, Asset> all = assets();
+            World w = ref.getStore().getExternalData().getWorld();   // Wearing.json is read on the world thread, so a read queued before the wardrobe wrote it cannot undo dressNow
+            w.execute(() -> { try { apply(ref.getStore(), ref, me, readWearing(), all); } catch (Exception e) { getLogger().atWarning().log("[Hytale Designer Sync] could not dress: " + e); } });
         } catch (Exception e) { getLogger().atWarning().log("[Hytale Designer Sync] step: " + e); }
+    }
+
+    /** on the world thread, the moment the wardrobe writes Wearing.json: dress the player now instead of at the next tick */
+    void dressNow(Ref<EntityStore> ref, UUID who) {
+        try { apply(ref.getStore(), ref, who, readWearing(), assets()); } catch (Exception e) { getLogger().atWarning().log("[Hytale Designer Sync] could not dress: " + e); }
     }
 
     /** "Skin Editor Sync.json" in the skins folder tells the website this mod is installed and has run (once a day, only if the folder exists) */

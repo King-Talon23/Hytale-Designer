@@ -27,7 +27,7 @@ import javax.annotation.Nonnull;
  * all on one rail that slides along under the mouse wheel when the pointer is on it (a controller moves between the racks and along
  * them with the game's own focus moves), each on a hook with the picture the site saves beside it. Pointing at a skin with the mouse
  * lifts it off the rail on its hanger and pops it out bigger, as the worn one is; choosing it (left click, Enter,
- * or A) wears it and closes the wardrobe (the mod writes Wearing.json, so custom pieces and the keepOwn rule work as from the
+ * or A) wears it at once and closes the wardrobe (the mod writes Wearing.json, so custom pieces and the keepOwn rule work as from the
  * site); the own skin gives the real one back. It opens with the doors shut and folds them open on their hinges. Opened by
  * using the Designer Wardrobe block, or any of the game's wardrobes in WardrobeSets (each in its own look); no commands.
  */
@@ -38,6 +38,7 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
 
     private final Wardrobe wardrobe;
     private final PlayerRef who;
+    private final java.util.function.BiConsumer<Ref<EntityStore>, java.util.UUID> dressNow;   // the plugin dresses the player at once
     private final String layout;                                // the wardrobe set's own art and layout (WardrobeSets)
     private final String spot;                                  // this player at this wardrobe block: reopening it brings back the skin last touched
     private int hovered = -2;                                   // the hanger under the pointer: -1 = own skin, 0.. = bottom rack, -2 = none
@@ -48,9 +49,9 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
     static final int FOLD_STEPS = 12, FOLD_STEP_MS = 40, FOLD_HOLD_MS = 120;   // the doors shut a moment, then half a second to open
     static final double DOOR_OPEN = 160;                        // degrees the open doors are drawn at (render-wardrobe.py's DOOR)
 
-    WardrobePage(PlayerRef who, Wardrobe wardrobe, String layout, String spot) {
+    WardrobePage(PlayerRef who, Wardrobe wardrobe, String layout, String spot, java.util.function.BiConsumer<Ref<EntityStore>, java.util.UUID> dressNow) {
         super(who, CustomPageLifetime.CanDismissOrCloseThroughInteraction, Event.CODEC);
-        this.wardrobe = wardrobe; this.who = who; this.layout = layout; this.spot = spot;
+        this.wardrobe = wardrobe; this.who = who; this.dressNow = dressNow; this.layout = layout; this.spot = spot;
     }
 
     @Override
@@ -161,6 +162,7 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
                 if (i >= 0 && spot != null) wardrobe.leavePage(spot, i);
                 try { if (i == -1) wardrobe.wearOwn(); else wardrobe.wear(looks.get(i)); }
                 catch (Exception ex) { status = "Could not change: " + ex.getMessage(); break; }
+                dressNow.accept(ref, who.getUuid());                           // the skin changes the moment it is chosen, not at the next tick
                 gone = true; close(); return;                                // chosen: the wardrobe shuts, the player walks off in it
             }
             default -> { return; }
