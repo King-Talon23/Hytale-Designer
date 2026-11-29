@@ -16,8 +16,17 @@ try {
     }
   }
   console.log('connected:', await p.eval("document.body.innerText.includes('Game files connected')"));
-  const fps = await p.eval(`new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); })`);
-  console.log('fps:', fps, 'gpu:', await p.eval("(() => { const c = document.createElement('canvas').getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); return d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown'; })()"));
+  const fps = await p.eval(
+    `new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 2000) requestAnimationFrame(f); else r(n / 2); }; requestAnimationFrame(f); })`
+  );
+  console.log(
+    'fps:',
+    fps,
+    'gpu:',
+    await p.eval(
+      "(() => { const c = document.createElement('canvas').getContext('webgl2'); const d = c && c.getExtension('WEBGL_debug_renderer_info'); return d ? c.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'unknown'; })()"
+    )
+  );
 } finally {
   p.close();
 }
