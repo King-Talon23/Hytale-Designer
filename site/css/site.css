@@ -1807,6 +1807,9 @@ input[type='color'] {
 .lcard {
   aspect-ratio: 3 / 4;
 }
+.slot img {
+  margin-top: 18px;
+}
 .slot img,
 .lcard img {
   width: 100%;
@@ -3476,7 +3479,61 @@ table.keys th {
   color: #e8eef6;
 }
 .bar .btn.icon:disabled {
-  color: #8b9bb0;
+  color: #b8c7dc;
+  opacity: 0.65;
+}
+.animsearch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.animsearch input {
+  width: 100%;
+  height: 32px;
+  padding: 0 30px 0 10px;
+  border: 1px solid var(--line2);
+  border-radius: 4px;
+  background: #0a1423;
+  color: var(--ink);
+  font: 500 13px var(--b);
+}
+.animsearch input:focus {
+  outline: none;
+  border-color: var(--gold);
+}
+.animclear {
+  position: absolute;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--dim);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.animclear:hover {
+  color: #fff;
+  background: #ffffff14;
+}
+.cards.outfitcards {
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+}
+.starttile.clickable {
+  cursor: pointer;
+}
+.starttile.clickable:hover,
+.starttile.clickable:focus-visible {
+  border-color: var(--gold);
+  background: #172942;
+}
+.hint {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
 }
 @media (max-width: 1440px) {
   .bar {

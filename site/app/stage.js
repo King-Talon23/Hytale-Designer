@@ -281,7 +281,7 @@ export function createStage(app) {
                     chip(k),
                     el('b', { text: n })
                   );
-                if (box._zone == null) box._zone = String(game.SCENES[bd]?.zone || 1);
+                if (box._zone == null) box._zone = game.SCENES[bd]?.zone ? String(game.SCENES[bd].zone) : '';
                 const zone = (z, zn) => {
                   const all = Object.entries(game.SCENES).filter(([, s]) => String(s.zone) === z && !s.swim);
                   const open = box._zone === z,

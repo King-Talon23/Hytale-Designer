@@ -1721,7 +1721,10 @@ export function createAnimate(ctx) {
                 )
               )
             )
-          : el('p', { class: 'dim', text: 'None yet.' })
+          : el('p', {
+              class: 'dim hint',
+              text: 'None yet — pick a starting point above to build your first animation, or use the Sync mod to play custom animations in game.',
+            })
       ),
     ];
   }

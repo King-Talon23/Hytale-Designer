@@ -270,7 +270,8 @@ export function createAnimations(app) {
     }
     if (app.tab === 'animations') render();
   }
-  let animGroup = 'Emote';
+  let animGroup = 'Emote',
+    animQ = '';
   // the move groups as locker tiles: the game's 16 folders folded into a few, each tile showing its signature move
   // a group can be split with "Group:part": Sit and Sleep live in Flavor in the game files but players look for them under Poses
   const REST = /^(Sit|Sleep)/,
@@ -354,11 +355,128 @@ export function createAnimations(app) {
         })
       );
     };
+    const body = el('div', { class: 'animresults' });
+    const drawResults = () => {
+      const q = animQ.trim().toLowerCase();
+      if (q) {
+        const seen = new Set(),
+          hits = [];
+        for (const [catName, list] of cats)
+          for (const spec of list) {
+            const [g0] = spec.split(':');
+            for (const entry of animsOf(spec)) {
+              const g = typeof entry === 'object' ? entry.g : g0,
+                n = typeof entry === 'object' ? entry.n : entry,
+                lbl = typeof entry === 'object' ? entry.name : animLabel(g, n),
+                key = g + '/' + n;
+              if (seen.has(key)) continue;
+              const low = lbl.toLowerCase();
+              if (low.includes(q) || nice(g).toLowerCase().includes(q) || catName.toLowerCase().includes(q)) {
+                seen.add(key);
+                hits.push([low === q ? 0 : low.startsWith(q) ? 1 : 2, lbl, g, n]);
+              }
+            }
+          }
+        hits.sort((a, b) => a[0] - b[0] || a[1].localeCompare(b[1]));
+        body.replaceChildren(
+          hits.length
+            ? el(
+                'div',
+                { class: 'animlist' },
+                hits.map(([, lbl, g, n]) => item(g, n, lbl))
+              )
+            : el('p', { class: 'blank', text: 'No matching animations' })
+        );
+        return;
+      }
+      body.replaceChildren(
+        ...(animGroup === 'Mount'
+          ? [
+              el(
+                'div',
+                { class: 'options' },
+                el('b', { class: 'dim', text: 'Ride:' }),
+                Object.keys(MOUNTS).map(k =>
+                  el('button', {
+                    class: 'chip' + (k === mountKind ? ' on' : ''),
+                    text: k,
+                    onclick: () => {
+                      mountKind = k;
+                      if (playing.group === 'Mount' && A.anim) playAnim('Mount', playing.name);
+                      else render();
+                    },
+                  })
+                )
+              ),
+              mountMsg
+                ? el(
+                    'div',
+                    { class: 'row' },
+                    el('p', { class: 'need', text: mountMsg }),
+                    el('button', { class: 'btn ghost', text: 'Refresh game files', onclick: () => showConnect() })
+                  )
+                : null,
+            ].filter(Boolean)
+          : []),
+        ...(gs.length > 1
+          ? gs.flatMap(spec => {
+              const [g, part] = spec.split(':');
+              return [
+                el('h3', { class: 'animhead', text: PARTNAME[part] || nice(g) }),
+                el(
+                  'div',
+                  { class: 'animlist' },
+                  animsOf(spec).map(n => (typeof n === 'object' ? item(n.g, n.n, n.name) : item(g, n)))
+                ),
+              ];
+            })
+          : [
+              el(
+                'div',
+                { class: 'animlist' },
+                animsOf(gs[0]).map(n => (typeof n === 'object' ? item(n.g, n.n, n.name) : item(gs[0].split(':')[0], n)))
+              ),
+            ])
+      );
+    };
+    const syncCatOn = () => {
+      const hasQ = !!animQ.trim();
+      for (const b of document.querySelectorAll('.cattile')) b.classList.toggle('on', !hasQ && b.dataset.cat === animGroup);
+    };
+    const clearBtn = el('button', {
+      class: 'animclear',
+      type: 'button',
+      'aria-label': 'Clear search',
+      text: '×',
+      hidden: !animQ,
+      onclick: () => {
+        animQ = '';
+        searchInp.value = '';
+        clearBtn.hidden = true;
+        syncCatOn();
+        drawResults();
+        searchInp.focus();
+      },
+    });
+    const searchInp = el('input', {
+      type: 'search',
+      placeholder: 'Search all animations…',
+      'aria-label': 'Search animations',
+      value: animQ,
+      oninput: e => {
+        animQ = e.target.value;
+        clearBtn.hidden = !animQ;
+        syncCatOn();
+        drawResults();
+      },
+    });
+    drawResults();
     return [
       head('Animations'),
       el(
         'div',
         { class: 'pbody' },
+        el('div', { class: 'animsearch' }, searchInp, clearBtn),
         el(
           'div',
           { class: 'cattiles' },
@@ -366,10 +484,12 @@ export function createAnimations(app) {
             el(
               'button',
               {
-                class: 'cattile' + (k === animGroup ? ' on' : ''),
+                class: 'cattile' + (!animQ.trim() && k === animGroup ? ' on' : ''),
+                data: { cat: k },
                 onclick: () => {
-                  const changed = animGroup !== k;
+                  const changed = animGroup !== k || !!animQ;
                   animGroup = k;
+                  animQ = '';
                   render();
                   if (changed) {
                     const pb = document.querySelector('.panel .pbody');
@@ -383,49 +503,7 @@ export function createAnimations(app) {
             )
           )
         ),
-        animGroup === 'Mount'
-          ? el(
-              'div',
-              { class: 'options' },
-              el('b', { class: 'dim', text: 'Ride:' }),
-              Object.keys(MOUNTS).map(k =>
-                el('button', {
-                  class: 'chip' + (k === mountKind ? ' on' : ''),
-                  text: k,
-                  onclick: () => {
-                    mountKind = k;
-                    if (playing.group === 'Mount' && A.anim) playAnim('Mount', playing.name);
-                    else render();
-                  },
-                })
-              )
-            )
-          : null,
-        animGroup === 'Mount' && mountMsg
-          ? el(
-              'div',
-              { class: 'row' },
-              el('p', { class: 'need', text: mountMsg }),
-              el('button', { class: 'btn ghost', text: 'Refresh game files', onclick: () => showConnect() })
-            )
-          : null,
-        gs.length > 1
-          ? gs.map(spec => {
-              const [g, part] = spec.split(':');
-              return [
-                el('h3', { class: 'animhead', text: PARTNAME[part] || nice(g) }),
-                el(
-                  'div',
-                  { class: 'animlist' },
-                  animsOf(spec).map(n => (typeof n === 'object' ? item(n.g, n.n, n.name) : item(g, n)))
-                ),
-              ];
-            })
-          : el(
-              'div',
-              { class: 'animlist' },
-              animsOf(gs[0]).map(n => (typeof n === 'object' ? item(n.g, n.n, n.name) : item(gs[0].split(':')[0], n)))
-            )
+        body
       ),
     ];
   }

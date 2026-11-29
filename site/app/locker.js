@@ -499,6 +499,52 @@ export function createLocker(app) {
     );
   }
   function panelWardrobe() {
+    const gameShelf = slotsOn()
+      ? el(
+          'div',
+          { class: 'shelf game' },
+          el(
+            'h3',
+            {},
+            el('span', { text: 'In-game slots' }),
+            el('em', { text: `${app.WARD.game.filter(Boolean).length} / ${store.GAME_SLOTS}` })
+          ),
+          el(
+            'div',
+            { class: 'cards' },
+            app.WARD.game.map((r, i) => card(r, 'game', i))
+          )
+        )
+      : el(
+          'div',
+          { class: 'shelf game off', onclick: () => say(NEED('your in-game presets')) },
+          el('h3', {}, el('span', { text: 'In-game slots' }), el('em', { text: 'WIP' })),
+          el(
+            'div',
+            { class: 'cards' },
+            Array.from({ length: store.GAME_SLOTS }, (_, i) =>
+              el('div', { class: 'skin empty game' }, el('div', { class: 'pic' }), el('b', { text: 'Slot ' + (i + 1) }))
+            )
+          )
+        );
+    const customShelf = el(
+      'div',
+      { class: 'shelf custom', ...shelfDrop },
+      el('h3', {}, el('span', { text: 'My skins' }), el('em', { text: `${app.WARD.custom.length} / ${store.CUSTOM_MAX}` })),
+      el(
+        'div',
+        { class: 'cards' },
+        app.WARD.custom.map(r => card(r, 'custom')),
+        app.WARD.custom.length < store.CUSTOM_MAX
+          ? el(
+              'button',
+              { class: 'skin addnew', type: 'button', onclick: addNew },
+              el('div', { class: 'pic' }, el('span', { class: 'plus', text: '+' })),
+              el('b', { text: 'ADD NEW' })
+            )
+          : null
+      )
+    );
     return [
       head('Locker'),
       el(
@@ -507,53 +553,7 @@ export function createLocker(app) {
         gameSteps(),
         folderRow(),
         accountRow(),
-        slotsOn()
-          ? el(
-              'div',
-              { class: 'shelf game' },
-              el(
-                'h3',
-                {},
-                el('span', { text: 'In-game slots' }),
-                el('em', { text: `${app.WARD.game.filter(Boolean).length} / ${store.GAME_SLOTS}` })
-              ),
-              /* once connected these 5 slots are the account's in-game presets: they load on their own and every change is written back */
-              el(
-                'div',
-                { class: 'cards' },
-                app.WARD.game.map((r, i) => card(r, 'game', i))
-              )
-            )
-          : el(
-              'div',
-              { class: 'shelf game off', onclick: () => say(NEED('your in-game presets')) },
-              el('h3', {}, el('span', { text: 'In-game slots' }), el('em', { text: 'WIP' })),
-              el(
-                'div',
-                { class: 'cards' },
-                Array.from({ length: store.GAME_SLOTS }, (_, i) =>
-                  el('div', { class: 'skin empty game' }, el('div', { class: 'pic' }), el('b', { text: 'Slot ' + (i + 1) }))
-                )
-              )
-            ),
-        el(
-          'div',
-          { class: 'shelf custom', ...shelfDrop },
-          el('h3', {}, el('span', { text: 'My skins' }), el('em', { text: `${app.WARD.custom.length} / ${store.CUSTOM_MAX}` })),
-          el(
-            'div',
-            { class: 'cards' },
-            app.WARD.custom.map(r => card(r, 'custom')),
-            app.WARD.custom.length < store.CUSTOM_MAX
-              ? el(
-                  'button',
-                  { class: 'skin addnew', type: 'button', onclick: addNew },
-                  el('div', { class: 'pic' }, el('span', { class: 'plus', text: '+' })),
-                  el('b', { text: 'ADD NEW' })
-                )
-              : null
-          )
-        )
+        ...(slotsOn() ? [gameShelf, customShelf] : [customShelf, gameShelf])
       ),
     ];
   }

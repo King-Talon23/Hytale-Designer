@@ -3139,10 +3139,25 @@ export function createWorkspace(app) {
       const tile = f => {
         const it = app.R.find(f, app.cur.skin[f]),
           p = parse(app.cur.skin[f]),
-          paid = paidIn(f);
+          paid = paidIn(f),
+          direct = !paid && !it.custom;
         return el(
           'div',
-          { class: 'skin starttile' + (paid ? ' paid' : ''), title: paid ? PAIDTIP() : null },
+          {
+            class: 'skin starttile' + (paid ? ' paid' : '') + (direct ? ' clickable' : ''),
+            title: paid ? PAIDTIP() : direct ? 'Click to edit a copy' : null,
+            tabIndex: direct ? 0 : null,
+            role: direct ? 'button' : null,
+            onclick: direct ? () => newAsset(f) : null,
+            onkeydown: direct
+              ? e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    newAsset(f);
+                  }
+                }
+              : null,
+          },
           el('div', { class: 'pic' }, itemThumb(f, it, p.color, p.variant)),
           el('b', { text: itemName(it) }),
           el('small', { text: LABEL[f] }),
@@ -3163,7 +3178,7 @@ export function createWorkspace(app) {
                   }),
                   el('button', { class: 'mini', text: 'Copy', onclick: () => newAsset(f) })
                 )
-              : el('button', { class: 'mini', text: 'Edit a copy', onclick: () => newAsset(f) })
+              : null
         );
       };
       return [
@@ -3171,8 +3186,8 @@ export function createWorkspace(app) {
         el(
           'div',
           { class: 'pbody' },
-          el('h3', { text: 'Your outfit' }),
-          el('div', { class: 'cards' }, worn.map(tile)),
+          el('h3', { text: 'Your outfit — click any piece to edit a copy' }),
+          el('div', { class: 'cards outfitcards' }, worn.map(tile)),
           anyItem(),
           el('h3', { text: `My items ${app.ASSETS.length}/${assets.MAX}` }),
           app.ASSETS.length ? el('div', { class: 'cards' }, app.ASSETS.map(assetCard)) : el('p', { class: 'blank', text: 'No items' })

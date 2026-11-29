@@ -216,6 +216,7 @@ export function createPlayers(app) {
         'div',
         { class: 'pbody' },
         el('h3', { text: 'Find a player' }),
+        el('p', { class: 'dim hint', text: 'Look up any Hytale player’s current skin by username or UUID.' }),
         form,
         el('p', { class: 'err', text: lookupMsg }),
         shown
@@ -262,6 +263,7 @@ export function createPlayers(app) {
             ]
           : null /* a copy goes into your own Animate library */,
         el('h3', { text: 'Open skin files' }),
+        el('p', { class: 'dim hint', text: 'Import .json or .skin files from your computer to preview or edit.' }),
         el('button', { class: 'btn ghost', text: 'Choose skin files', onclick: () => pickSkinFiles(file) }),
         file,
         found.length
