@@ -220,6 +220,19 @@ public final class SkinEditorPlugin extends JavaPlugin {
     private Wearing readWearing() {
         try { Path f = skinsDir.resolve("Wearing.json"); if (!Files.isRegularFile(f) || Files.size(f) > 20_000) return null;
             String json = Files.readString(f); if (!"skin-editor-wearing".equals(str(json, "format")) || !"true".equals(raw(json, "on"))) return null;
+            String name = str(json, "name");
+            long wearMs = Files.getLastModifiedTime(f).toMillis();
+            Wardrobe.Look live = wardrobe == null || name == null ? null : wardrobe.latestNamed(name, wearMs);
+            if (live != null) {
+                Map<String, String> parts = new LinkedHashMap<>();
+                for (String fld : FIELDS) {
+                    var el = live.skin().get(fld);
+                    String v = el != null && el.isJsonPrimitive() ? el.getAsString() : null;
+                    if (v != null && !PART.matcher(v).matches()) return null;
+                    parts.put(fld, v);
+                }
+                return new Wearing(parts, live.keepOwn(), name + "|" + live.skin() + "|" + live.keepOwn());
+            }
             int at = json.indexOf("\"skin\""); if (at < 0) return null; String body = json.substring(at);
             Map<String, String> parts = new LinkedHashMap<>();
             for (String fld : FIELDS) { Matcher m = Pattern.compile("\"" + fld + "\"\\s*:\\s*(null|\"([^\"]*)\")").matcher(body);

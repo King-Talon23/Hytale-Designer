@@ -262,6 +262,15 @@ async function skinPicture(skin) {
 }
 // what the player is wearing, for the companion mod: "<skins folder>/Wearing.json" (on:false when Show in game is off)
 let lastWearing = null;
+export async function readWearing() {
+  if (!dir) return null;
+  try {
+    const j = JSON.parse(await (await (await dir.getFileHandle('Wearing.json')).getFile()).text());
+    return j && j.format === 'skin-editor-wearing' ? j : null;
+  } catch {
+    return null;
+  }
+}
 export async function writeWearing(data) {
   if (!dir) return false;
   const text = JSON.stringify({ format: 'skin-editor-wearing', version: 1, ...data }, null, 1);

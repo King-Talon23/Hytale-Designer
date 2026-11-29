@@ -144,6 +144,28 @@ final class Wardrobe {
         return null;
     }
 
+    /** latest saved skin JSON for a given name in My skins when newer than Wearing.json (live-sync when the site edits the worn wardrobe skin) */
+    Look latestNamed(String name, long afterMs) {
+        if (name == null || name.isEmpty()) return null;
+        Path dir = skinsDir.get(); if (dir == null) return null; Path my = dir.resolve("My skins"); if (!Files.isDirectory(my)) return null;
+        try (Stream<Path> fs = Files.list(my)) {
+            for (Path f : (Iterable<Path>) fs::iterator) {
+                String fn = f.getFileName().toString(); if (!fn.endsWith(".json") || Files.size(f) > 50_000) continue;
+                try {
+                    if (Files.getLastModifiedTime(f).toMillis() <= afterMs) continue;
+                    JsonObject j = JsonParser.parseString(Files.readString(f)).getAsJsonObject();
+                    if (!j.has("skin") || !j.get("skin").isJsonObject()) continue;
+                    String n = j.has("name") && j.get("name").isJsonPrimitive() ? j.get("name").getAsString() : fn.substring(0, fn.length() - 5);
+                    if (!name.equals(n)) continue;
+                    Set<String> keep = new HashSet<>();
+                    if (j.has("keepOwn") && j.get("keepOwn").isJsonArray()) for (JsonElement el : j.getAsJsonArray("keepOwn")) if (el.isJsonPrimitive()) keep.add(el.getAsString());
+                    return new Look(n, j.getAsJsonObject("skin"), keep, null, false);
+                } catch (Exception ignored) { }
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
     private JsonObject current() {
         try { Path f = skinsDir.get().resolve("Wearing.json"); if (!Files.isRegularFile(f) || Files.size(f) > 20_000) return null;
             JsonObject j = JsonParser.parseString(Files.readString(f)).getAsJsonObject(); return "skin-editor-wearing".equals(j.get("format").getAsString()) ? j : null;

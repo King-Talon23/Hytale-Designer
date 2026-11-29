@@ -761,10 +761,13 @@ self.addEventListener('skinsfolder', async e => {
 function pushWearing() {
   clearTimeout(pushWearing.t);
   pushWearing.t = setTimeout(async () => {
-    if (FOLDER.state !== 'on') return;
-    const skin = EDITWEAR || cur.skin;
+    if (FOLDER.state !== 'on' || !SHOWGAME || !cur.name) return;
     try {
-      await store.writeWearing(SHOWGAME ? { on: true, name: cur.name || 'New skin', keepOwn: store.keepOwnOf(skin), skin } : { on: false });
+      // only update live in game when editing the exact skin currently worn from the in-game wardrobe
+      const worn = await store.readWearing();
+      if (!worn?.on || worn.name !== cur.name) return;
+      const skin = EDITWEAR || cur.skin;
+      await store.writeWearing({ on: true, name: cur.name, keepOwn: store.keepOwnOf(skin), skin });
     } catch (e) {
       console.warn(e);
     }
@@ -777,7 +780,7 @@ function drawGameSwitch() {
   b.classList.toggle('primary', SHOWGAME);
   b.classList.toggle('ghost', !SHOWGAME);
   b.textContent = SHOWGAME ? 'In game: on' : 'In game: off';
-  b.title = 'Designer Sync mod';
+  b.title = 'Updates your in-game skin live when editing the skin worn from your wardrobe';
 }
 const persist = c => (c.kind === 'game' ? store.saveGame(c.slot, c.name, c.skin) : store.saveCustom(c.name, c.skin, c.id));
 function autosave() {
