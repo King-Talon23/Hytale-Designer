@@ -65,8 +65,34 @@ export function createStage(app) {
     BD_MADE.set(key, spec);
     return spec;
   }
-  let bdShown = null;
+  let bdShown = null,
+    portalBound = false;
   const setBdShown = v => (bdShown = v);
+  function zoneNeighbor(key, dir) {
+    const sc = game.SCENES[key];
+    if (!sc || sc.swim) return null;
+    const list = Object.entries(game.SCENES)
+      .filter(([, s]) => s.zone === sc.zone && !s.swim)
+      .map(([k]) => k);
+    const i = list.indexOf(key);
+    if (i < 0 || list.length < 2) return null;
+    return list[(i + dir + list.length) % list.length];
+  }
+  const bindPortals = () => {
+    if (portalBound || !app.st?.setPortalNav) return;
+    portalBound = true;
+    app.st.setPortalNav({
+      next: (key, dir) => {
+        const nk = zoneNeighbor(key, dir);
+        return nk ? backdropSpec(nk).then(sp => ({ key: nk, ...sp })) : null;
+      },
+      onCross: key => {
+        bdShown = key;
+        if (!tempBd) prefs.set('se_backdrop', key);
+        drawStageBtns();
+      },
+    });
+  };
   // the pointer resting on a place in the menu (or the keys reaching it) starts working out its land, so it is ready when picked
   let soon = null;
   const prefetch = k => {
@@ -83,6 +109,7 @@ export function createStage(app) {
   };
   async function showBackdrop(key) {
     if (!app.st || key === bdShown) return;
+    bindPortals();
     const wave = true; /* every place spreads out from the character in the block wave, the first one too (opening the page on it) */
     bdShown = key;
     if (key === 'dark') return app.st.setBackdrop(null, null, null, wave);
@@ -90,7 +117,7 @@ export function createStage(app) {
       slow = setTimeout(() => stg.classList.add('loading'), 250); // a place that takes a moment to build says so
     try {
       const spec = await backdropSpec(key);
-      if (bdShown === key) await app.st.setBackdrop(spec.sky, spec.sc, spec.tint, wave);
+      if (bdShown === key) await app.st.setBackdrop(spec.sky, spec.sc, spec.tint, wave, key);
     } catch (e) {
       console.warn('backdrop', e);
       bdShown = 'dark';

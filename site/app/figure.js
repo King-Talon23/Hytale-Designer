@@ -1533,7 +1533,118 @@ export function stage(canvas, Controls) {
     scrollers = [],
     flowing = [],
     mist = null,
-    clearAt = 1.7;
+    clearAt = 1.7,
+    curKey = null,
+    portalNav = null;
+  const portalSlots = { '-1': null, 1: null };
+  const makeSkyFog = bd => {
+    const top = new THREE.Color(bd.top),
+      hor = new THREE.Color(bd.fog),
+      R = LAND_EDGE * BLOCK * 1.2,
+      g = new THREE.SphereGeometry(R, 48, 24),
+      p = g.attributes.position,
+      cols = [];
+    for (let i = 0; i < p.count; i++) {
+      const c = hor.clone().lerp(top, Math.pow(Math.max(0, p.getY(i) / R), 0.5));
+      cols.push(c.r, c.g, c.b);
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+    const s = new THREE.Mesh(
+      g,
+      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, transparent: true })
+    );
+    s.renderOrder = -2;
+    return { sky: s, fog: new THREE.Fog(hor, LAND_EDGE * BLOCK * 0.22, LAND_EDGE * BLOCK * 0.96) };
+  };
+  const dropSlot = dir => {
+    const sl = portalSlots[dir];
+    if (!sl) return;
+    sl.dead = true;
+    portalSlots[dir] = null;
+    if (sl.sky) {
+      scene.remove(sl.sky);
+      sl.sky.geometry.dispose();
+      sl.sky.material.dispose();
+    }
+    if (sl.world) {
+      scene.remove(sl.world);
+      disposeTree(sl.world);
+    }
+  };
+  const clearPortalSlots = () => {
+    dropSlot(-1);
+    dropSlot(1);
+  };
+  const portals = {
+    prefetch(dir) {
+      if (portalSlots[dir] || !curKey || !portalNav) return;
+      const p = portalNav.next(curKey, dir);
+      if (!p) return;
+      const sl = { key: null, ready: false, dead: false, world: null, sky: null, fog: null };
+      portalSlots[dir] = sl;
+      Promise.resolve(p)
+        .then(async sp => {
+          if (sl.dead || !sp) return;
+          sl.key = sp.key;
+          const built = await buildWorld(sp.sc, sp.tint, renderer);
+          const g = await built.userData.landReady;
+          if (sl.dead || !g) {
+            if (g) disposeTree(g);
+            disposeTree(built);
+            if (portalSlots[dir] === sl) portalSlots[dir] = null;
+            return;
+          }
+          built.add(g);
+          built.userData.landGroup = g;
+          const sf = makeSkyFog(sp.sky);
+          sl.world = built;
+          sl.sky = sf.sky;
+          sl.fog = sf.fog;
+          sl.ready = true;
+        })
+        .catch(() => {
+          if (portalSlots[dir] === sl) portalSlots[dir] = null;
+        });
+    },
+    get: dir => portalSlots[dir],
+    drop: dir => dropSlot(dir),
+    cull: (w, far) => hideFar(w, cam, far),
+    syncNear(fromW, toW) {
+      const a = fromW?.userData.landGroup?.userData.near,
+        b = toW?.userData.landGroup?.userData.near;
+      if (!a || !b) return;
+      b.uNearCam.value.copy(a.uNearCam.value);
+      b.uNearClear.value = a.uNearClear.value;
+      b.uNearBody.value = a.uNearBody.value;
+      b.uNearMe.value.copy(a.uNearMe.value);
+      b.uNearMeOn.value = a.uNearMeOn.value;
+      b.uNearRectN.value = a.uNearRectN.value;
+      for (let i = 0; i < b.uNearRectN.value; i++) b.uNearRects.value[i].copy(a.uNearRects.value[i]);
+    },
+    cross(dir) {
+      const tgt = portalSlots[dir];
+      if (!tgt?.ready) return null;
+      waveEnd();
+      const prev = world && sky && curKey ? { key: curKey, ready: true, dead: false, world, sky, fog: scene.fog } : null;
+      if (world) scene.remove(world);
+      if (sky) scene.remove(sky);
+      dropSlot(-dir);
+      portalSlots[-dir] = prev;
+      portalSlots[dir] = null;
+      curKey = tgt.key;
+      world = tgt.world;
+      sky = tgt.sky;
+      scene.fog = tgt.fog;
+      scene.add(sky);
+      scene.add(world);
+      world.userData.avoid = pendingRects;
+      world.userData.clear = clearAt;
+      groundRects();
+      readyToLeave();
+      portalNav?.onCross?.(curKey);
+      return world;
+    },
+  };
   const strip = createStrip({
     scene,
     cam,
@@ -1543,6 +1654,7 @@ export function stage(canvas, Controls) {
     sky: () => sky,
     who: () => [figure, mountRoot, disc],
     art: p => canvasOf(p).then(c => new THREE.CanvasTexture(c)),
+    portals,
   });
   // the climbing wall: the same grid stood up in front of the figure, sliding the other way as it climbs
   const wallG = new THREE.GridHelper(CELL * 16, 16, 0x4a76ad, 0x33557f);
@@ -3052,8 +3164,11 @@ export function stage(canvas, Controls) {
     if (s >= WAVE_ALL && (REV.lt.value >= WAVE_ALL || s > WAVE_ALL + 8)) waveEnd();
   }
   const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  api.setPortalNav = nav => {
+    portalNav = nav;
+  };
   // animate: spread the change out from the character (a pick from the menu), rather than swap at once (opening the page)
-  api.setBackdrop = async (bd, sc, tint, animate = false) => {
+  api.setBackdrop = async (bd, sc, tint, animate = false, key = null) => {
     const my = (api.setBackdrop.n = (api.setBackdrop.n || 0) + 1);
     let built = null;
     if (bd)
@@ -3063,7 +3178,7 @@ export function stage(canvas, Controls) {
         console.warn('scene', e);
         if (my === api.setBackdrop.n) throw new Error('scene files missing');
         return;
-      } // the caller says what is missing
+      }
     // opening the strip, whose lane is land (no plain): wait for the land (a few seconds at most), so the first look is never the
     // sky over nothing; it then comes out of the haze like any place's far land
     if (built?.userData.strip && !animate) await Promise.race([built.userData.landReady, new Promise(r => setTimeout(r, 4000))]);
@@ -3072,6 +3187,8 @@ export function stage(canvas, Controls) {
       return;
     }
     waveEnd();
+    clearPortalSlots();
+    curKey = bd ? key : null;
     const goWave = animate && !reduceMotion() && !fallOn && !!(sky || bd),
       oldSky = sky,
       oldWorld = world;
@@ -3116,22 +3233,8 @@ export function stage(canvas, Controls) {
       strip.attach(null);
       return startWave();
     }
-    const top = new THREE.Color(bd.top),
-      hor = new THREE.Color(bd.fog),
-      R = LAND_EDGE * BLOCK * 1.2,
-      g = new THREE.SphereGeometry(R, 48, 24),
-      p = g.attributes.position,
-      cols = [];
-    for (let i = 0; i < p.count; i++) {
-      const c = hor.clone().lerp(top, Math.pow(Math.max(0, p.getY(i) / R), 0.5));
-      cols.push(c.r, c.g, c.b);
-    }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    sky = new THREE.Mesh(
-      g,
-      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, transparent: true })
-    );
-    sky.renderOrder = -2;
+    const sf = makeSkyFog(bd);
+    sky = sf.sky;
     scene.add(sky);
     if (built) {
       world = built;
@@ -3143,7 +3246,7 @@ export function stage(canvas, Controls) {
       // the land joins when it is ready: during a change of place it rises on its own clock from then, after the plain
       built.userData.landReady?.then(g => {
         const now = wave?.newWorld === built;
-        if (hazeIn?.world === built) hazeIn.at = performance.now(); // opening the page: the haze draws back off it
+        if (hazeIn?.world === built) hazeIn.at = performance.now();
         if (g && world === built) {
           g.visible = !built.userData.isFalling?.();
           built.add(g);
@@ -3161,7 +3264,7 @@ export function stage(canvas, Controls) {
     }
     // the haze: clear round the character, thickening into the sky's own horizon colour by the land's edge, so the land never ends
     // in a line and the far hills fade the way they do in game
-    scene.fog = new THREE.Fog(hor, LAND_EDGE * BLOCK * 0.22, LAND_EDGE * BLOCK * 0.96);
+    scene.fog = sf.fog;
     hazeIn = null;
     if (!goWave && !reduceMotion() && built?.userData.landReady && !built.userData.landGroup) {
       hazeIn = { world: built, at: null, near: LAND_EDGE * 0.22, far: LAND_EDGE * 0.96 };
