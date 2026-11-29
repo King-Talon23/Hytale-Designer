@@ -3,7 +3,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { TransformControls } from '../vendor/TransformControls.js';
 import * as game from './game.js';
 import { FIELDS } from './game.js';
-import { BLOCKS, SET_PIECES, SCENES } from './scene-data.js';
+import { BLOCKS, SET_PIECES } from './scene-data.js';
 import { loose, refsOf } from './worldgen.js';
 import { waveMat as makeWaveMat, WAVE_LAG } from './wave.js';
 import {
@@ -22,10 +22,9 @@ import {
   MAKE_WAY,
 } from './terrain.js';
 import { createStrip } from './portal.js';
-// the strip and its portals: a prototype, on local test pages with ?strip only
-const STRIP = typeof location !== 'undefined' && location.hostname.endsWith('localhost') && /[?&]strip\b/.test(location.search),
-  STRIP_LEN = 640; // the lane's length in blocks: walking past its end carries on at its start, and the land repeats along it every this
+// the strip's lane length in blocks: walking past its end carries on at its start, and the land repeats along it every this
 // many blocks: nearly the haze's depth, so no stretch of land is seen twice at once
+const STRIP_LEN = 640;
 
 const cache = new Map(),
   once = (k, f) => (cache.has(k) ? cache.get(k) : (cache.set(k, f()), cache.get(k)));
@@ -1015,46 +1014,8 @@ async function readLandFiles(sc) {
   }
   return { tile, files };
 }
-const NEAR_TREES = 96, // trees nearer than this (blocks) are block models; further out, pictures of them
-  LAND = [
-    [1, 96],
-    [2, 192],
-    [4, 384],
-    [8, 768],
-  ], // the land's rings: [cell size, reach] in blocks
-  LAND_EDGE = 768;
+const LAND_EDGE = 768;
 export const landEdge = () => LAND_EDGE;
-// a place's plain as the game makes it there: each column's top block and the plant on it (terrain-worker.js plainPatch); kept
-const plainPatch = (sc, warm = false) =>
-  once('plain:' + sc.tile + '|' + sc.site.ox + ',' + sc.site.oz, () =>
-    (warm ? readLandFiles(sc) : landFiles(sc))
-      .then(({ tile, files }) =>
-        planLand({
-          type: 'plain',
-          key: 'plain|' + sc.tile + '|' + sc.site.ox + ',' + sc.site.oz,
-          tile,
-          files,
-          warm,
-          opt: { site: sc.site, ground: sc.ground },
-        })
-      )
-      .catch(e => (console.warn('plain', e), null))
-  );
-const ownPlain = sc => !!(sc.tile && sc.site && !sc.bank && sc.water?.kind !== 'sea');
-let warmed = false;
-// once a place is up, the other places' plains are worked out one at a time while the page is idle, so a later pick is instant
-function warmPlains() {
-  if (warmed) return;
-  warmed = true;
-  const todo = Object.values(SCENES).filter(ownPlain);
-  const next = () => {
-    const sc = todo.shift();
-    if (!sc) return;
-    const go = () => plainPatch(sc, true).then(() => setTimeout(next, 50));
-    typeof requestIdleCallback === 'function' ? requestIdleCallback(go, { timeout: 2000 }) : setTimeout(go, 200);
-  };
-  setTimeout(next, 1500);
-}
 // trees' block models and their pictures, kept from place to place (most places share their trees with others)
 const treeModels = new Map(),
   treePictures = new Map();
@@ -1117,22 +1078,22 @@ async function workOutLand(sc, tint, key) {
     opt: {
       FIX,
       coverR: R,
-      strip: STRIP,
-      period: STRIP ? STRIP_LEN : 0,
+      strip: true,
+      period: STRIP_LEN,
       BL: 30,
-      levels: STRIP
-        ? [
-            // long bands down the lane, as long as the haze is deep and a lane more, so going round the lane changes nothing seen
-            // (laid 5 times; the page draws only the stretches the haze leaves in sight, see hideFar)
-            [1, 96, 1100],
-            [2, 192, 1100],
-            [4, 768, 1100],
-          ]
-        : LAND,
+      levels: [
+        // long bands down the lane, as long as the haze is deep and a lane more, so going round the lane changes nothing seen
+        // (laid 5 times; the page draws only the stretches the haze leaves in sight, see hideFar)
+        [1, 96, 1100],
+        [2, 192, 1100],
+        [4, 768, 1100],
+      ],
       treeR: LAND_EDGE * 0.8,
       ground,
       under: sc.under,
       site: sc.site,
+      water: sc.water || null,
+      bank: !!sc.bank,
       fallback: {
         count: sc.treeCount || 0,
         prefabs: (sc.trees || []).filter(p => at(p) >= 0).map(p => ({ i: at(p), reach: models.get(p).reach })),
@@ -1162,18 +1123,8 @@ async function buildWorld(sc, tint, renderer) {
       const k = key + (slide ? '|s' : '|f');
       (items.get(k) || items.set(k, { plant, slide, name: key, list: [] }).get(k)).list.push([x, y, z, q]);
     };
-  // the plain's ground block: the one the land round its spot has on top (worked out with the scene data)
-  const ground = !sc.bank && sc.site?.rim && BLOCKS[sc.site.rim]?.cube ? sc.site.rim : sc.ground,
-    patch = ownPlain(sc) && !STRIP ? await plainPatch(sc) : null;
-  // plant sizes (third value): 1 low, 2 knee-high, none tall
-  const pickFrom = r => size => {
-    const from = sc.plants.filter(p => (size === 1 ? p[2] === 1 : size === 2 ? p[2] : true));
-    if (!from.length) return null;
-    let v = r() * from.reduce((t, p) => t + p[1], 0);
-    for (const [n, w] of from) if ((v -= w) <= 0) return n;
-    return from[0][0];
-  };
-  const pick = pickFrom(rnd);
+  // the ground block for the fall shaft's rim
+  const ground = !sc.bank && sc.site?.rim && BLOCKS[sc.site.rim]?.cube ? sc.site.rim : sc.ground;
   if (SEA)
     for (let x = -R; x <= R; x++)
       for (let z = -R; z <= R; z++) {
@@ -1186,8 +1137,9 @@ async function buildWorld(sc, tint, renderer) {
   // on the strip the character walks over the land itself (no plain slides under it), so its plants (and its bushes, which are trees) make way as the plain's do:
   // sinking out of a clearing round the character and the camera's lens, and shrinking when they stand between the camera and
   // the character. Worked out on the card (the land is laid many times down the lane); the page feeds g.userData.near each frame
-  const nearU = STRIP
-    ? {
+  const nearU = SEA
+    ? null
+    : {
         uNearCam: { value: new THREE.Vector3() },
         uNearClear: { value: 1.7 },
         uNearBody: { value: 0.5 },
@@ -1195,8 +1147,7 @@ async function buildWorld(sc, tint, renderer) {
         uNearMeOn: { value: 0 },
         uNearRects: { value: Array.from({ length: NEAR_RECTS }, () => new THREE.Vector4()) },
         uNearRectN: { value: 0 },
-      }
-    : null;
+      };
   // the trees of a share of the land (near or far, see makeLand): block models near, pictures of them further out
   const addTrees = async (T, g, models, index) => {
     const near = index.map(() => []),
@@ -1207,8 +1158,8 @@ async function buildWorld(sc, tint, renderer) {
         new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (T[i + 4] * Math.PI) / 2),
         new THREE.Vector3(1, 1, 1)
       );
-      // (on the strip, every tree a lane's length either way of the walk stays a model, so the lane going round never swaps one)
-      ((STRIP ? Math.abs(T[i]) <= 100 : Math.hypot(T[i], T[i + 1]) <= NEAR_TREES) ? near : far)[T[i + 3]].push(m);
+      // every tree within 100 blocks either side of the lane stays a model, so the lane going round never swaps one
+      (Math.abs(T[i]) <= 100 ? near : far)[T[i + 3]].push(m);
     }
     for (const [k, p] of index.entries()) {
       await breathe();
@@ -1222,8 +1173,7 @@ async function buildWorld(sc, tint, renderer) {
           mats = Array.isArray(mats) ? mats.map(m => nearPlant(m, nearU, bb)) : nearPlant(mats, nearU, bb);
         }
         const im = new THREE.InstancedMesh(md.geo, mats, near[k].length);
-        if (STRIP) inLane(im, near[k], md.reach);
-        else near[k].forEach((m, i) => im.setMatrixAt(i, m));
+        inLane(im, near[k], md.reach);
         im.frustumCulled = false;
         warmUp(renderer, im);
         g.add(im);
@@ -1231,7 +1181,7 @@ async function buildWorld(sc, tint, renderer) {
       if (far[k].length && renderer) {
         if (!treePictures.has(pk)) treePictures.set(pk, picture(renderer, md));
         const bb = billboards(treePictures.get(pk), far[k]);
-        if (STRIP) inLane(bb, far[k], md.reach);
+        inLane(bb, far[k], md.reach);
         warmUp(renderer, bb);
         g.add(bb);
       }
@@ -1273,64 +1223,34 @@ async function buildWorld(sc, tint, renderer) {
       const bb = nearU ? p.geo.boundingBox : null,
         mat = nearU ? (Array.isArray(p.mat) ? p.mat.map(m => nearPlant(m, nearU, bb)) : nearPlant(p.mat, nearU, bb)) : p.mat;
       const im = new THREE.InstancedMesh(p.geo, mat, ms.length);
-      STRIP ? inLane(im, ms, 1) : ms.forEach((m, i) => im.setMatrixAt(i, m));
+      inLane(im, ms, 1);
       im.frustumCulled = false;
       warmUp(renderer, im);
       g.add(im);
     }
     mark('plants');
-    g.userData.took = took; // for local tests: where the land's time went
+    g.userData.took = took;
     return g;
   };
   const landReady = sc.tile && !SEA ? makeLand().catch(e => (console.warn('land', e), null)) : Promise.resolve(null);
-  // water on the plain: a river winding across behind the character, a shore with the water beyond it, or open sea. Its cells are dug two blocks down to the bed and the banks walled with the under-ground block, so the water
-  // has depth (sc.water.depth blocks, 2 if not given); the pattern repeats every P blocks like the rest of the plain (the seam is far out, under the fixed land)
-  const wet = (() => {
-    const k = sc.water?.kind,
-      bend = x => Math.sin((TAU * x) / 64);
-    // a river every 64 blocks and the shore's water a 52-block band in every 128: wherever a move carries the character, water is
-    // always within sight (the plain shows 46 blocks round it)
-    const half = v => (((((v % 64) + 64) % 64) + 32) % 64) - 32;
-    if (k === 'river') return (x, z) => Math.abs(half(z + 17 - 4 * bend(sym(x)))) < 4.5;
-    if (k === 'shore') return (x, z) => Math.abs(sym(z + 40 - 3 * bend(sym(x)))) < 26;
-    if (k === 'sea') return () => true;
-    return () => false;
-  })();
-  const DEEP = sc.water?.depth || 2,
-    tops = new Map();
-  for (const g of patch ? new Set([...patch.ground].map(i => patch.names[i])) : [ground]) tops.set(g, (await blockParts(g, tint)).length);
+  const DEEP = sc.water?.depth || 2;
   const pickWet = () => {
     const from = sc.water?.plants || [];
     let r = rnd() * from.reduce((t, p) => t + p[1], 0);
     for (const [n, w] of from) if ((r -= w) <= 0) return n;
     return null;
   };
-  // the plain: one ground block per cell and its plants, repeating every P blocks, sliding with the move (none on the strip)
-  for (let x = 0; x < (STRIP && !SEA ? 0 : P); x++)
-    for (let z = 0; z < P; z++) {
-      if (wet(x, z)) {
+  // open sea keeps a repeating sliding water plain (all other scenes walk on the strip's land)
+  if (SEA)
+    for (let x = 0; x < P; x++)
+      for (let z = 0; z < P; z++) {
         put(sc.water.bed + '|0', x, -1 - DEEP, z, null, false, true);
         put(WATER_KEY, x, -0.15, z, null, false, true);
         if (rnd() < (sc.water.density || 0)) {
           const name = pickWet();
           if (name) put(name + '|0', x + (rnd() - 0.5) * 0.5, -DEEP, z + (rnd() - 0.5) * 0.5, rnd() * TAU, true, true);
         }
-        continue;
       }
-      const g = patch ? patch.names[patch.ground[z * P + x]] : ground;
-      put(g + '|' + Math.floor(rnd() * (tops.get(g) || 1)), x, -1, z, null, false, true);
-      if (wet(x + 1, z) || wet(x - 1, z) || wet(x, z + 1) || wet(x, z - 1))
-        for (let y = -2; y >= -DEEP; y--) put(sc.under + '|0', x, y, z, null, false, true); // the bank
-      if (patch) {
-        const c = patch.covers[z * P + x];
-        if (c) put(patch.names[c - 1] + '|0', x + (rnd() - 0.5) * 0.5, 0, z + (rnd() - 0.5) * 0.5, rnd() * TAU, true, true);
-        continue;
-      }
-      if (rnd() >= sc.density) continue;
-      const r = rnd(),
-        name = pick(r < 0.45 ? 1 : r < 0.8 ? 2 : 0);
-      if (name) put(name + '|0', x + (rnd() - 0.5) * 0.5, 0, z + (rnd() - 0.5) * 0.5, rnd() * TAU, true, true);
-    }
   const root = new THREE.Group(),
     M = new THREE.Matrix4(),
     V = new THREE.Vector3(),
@@ -1362,6 +1282,7 @@ async function buildWorld(sc, tint, renderer) {
     });
   }
   root.userData.landReady = landReady;
+  root.userData.strip = !SEA;
   // the fall: the land goes and only a shaft is left, walled with the zone's own blocks: a row of its ground block at the top
   // (the rim the character drops in from) and its under-ground block all the way down, dark at the very bottom
   const shaft = new THREE.Group(),
@@ -1393,6 +1314,7 @@ async function buildWorld(sc, tint, renderer) {
       for (const o of root.children) o.visible = o === shaft ? falling : !falling;
     }
     if (!falling) return;
+    shaft.position.set(-root.position.x, 0, -root.position.z);
     walls.position.y = r <= SHAFT_CAP ? r : SHAFT_CAP + ((r - SHAFT_CAP) % (SHADE_ROWS * BLOCK));
     rim.position.y = r;
     rim.visible = r < SHAFT_CAP + 1500;
@@ -1612,18 +1534,16 @@ export function stage(canvas, Controls) {
     flowing = [],
     mist = null,
     clearAt = 1.7;
-  const strip = STRIP
-    ? createStrip({
-        scene,
-        cam,
-        renderer,
-        BLOCK,
-        length: STRIP_LEN,
-        sky: () => sky,
-        who: () => [figure, mountRoot, disc],
-        art: p => canvasOf(p).then(c => new THREE.CanvasTexture(c)),
-      })
-    : null;
+  const strip = createStrip({
+    scene,
+    cam,
+    renderer,
+    BLOCK,
+    length: STRIP_LEN,
+    sky: () => sky,
+    who: () => [figure, mountRoot, disc],
+    art: p => canvasOf(p).then(c => new THREE.CanvasTexture(c)),
+  });
   // the climbing wall: the same grid stood up in front of the figure, sliding the other way as it climbs
   const wallG = new THREE.GridHelper(CELL * 16, 16, 0x4a76ad, 0x33557f);
   wallG.rotation.x = Math.PI / 2;
@@ -1753,7 +1673,7 @@ export function stage(canvas, Controls) {
       clearAt += (clearTo - clearAt) * (1 - Math.exp(-dt * 3));
       world.userData.clear = clearAt;
       const near = world.userData.landGroup?.userData.near;
-      if (near && strip) {
+      if (near && world.userData.strip) {
         near.uNearCam.value.copy(cam.position);
         near.uNearClear.value = clearAt;
         const who = world.userData.who;
@@ -1768,7 +1688,7 @@ export function stage(canvas, Controls) {
       }
       let mx = anim.move ? -vel.x * dt : 0,
         mz = anim.move ? -vel.y * dt : 0;
-      if (strip) {
+      if (world.userData.strip) {
         strip.step(dt, -mx / (dt || 1), -mz / (dt || 1));
         mx = mz = 0;
       }
@@ -1864,10 +1784,10 @@ export function stage(canvas, Controls) {
     stepCam(now);
     waveStep(now);
     hazeStep(now);
-    if (strip && scene.fog) for (const w of [world, wave?.old]) hideFar(w, cam, scene.fog.far);
+    if (scene.fog) for (const w of [world, wave?.old]) if (w?.userData.strip) hideFar(w, cam, scene.fog.far);
     {
       const d = cam.position.distanceTo(ctl.target),
-        n = Math.min(40, Math.max(1, d / 30), strip ? strip.nearCap() : Infinity);
+        n = Math.min(40, Math.max(1, d / 30), strip.nearCap());
       if (Math.abs(n - cam.near) > 0.05) {
         cam.near = n;
         cam.updateProjectionMatrix();
@@ -1885,7 +1805,7 @@ export function stage(canvas, Controls) {
     dropHeld();
     facing();
     last = now;
-    strip?.before();
+    strip.before();
     renderer.render(scene, cam);
   })(last);
   const ray = new THREE.Raycaster(),
@@ -3146,7 +3066,7 @@ export function stage(canvas, Controls) {
       } // the caller says what is missing
     // opening the strip, whose lane is land (no plain): wait for the land (a few seconds at most), so the first look is never the
     // sky over nothing; it then comes out of the haze like any place's far land
-    if (built && STRIP && !animate) await Promise.race([built.userData.landReady, new Promise(r => setTimeout(r, 4000))]);
+    if (built?.userData.strip && !animate) await Promise.race([built.userData.landReady, new Promise(r => setTimeout(r, 4000))]);
     if (my !== api.setBackdrop.n) {
       if (built) disposeTree(built);
       return;
@@ -3192,7 +3112,10 @@ export function stage(canvas, Controls) {
         if (r && made.size)
           renderer.compile(r, cam, scene); /* new copies' shaders are built now, so the wave doesn't stutter as it starts */
     };
-    if (!bd) return startWave();
+    if (!bd) {
+      strip.attach(null);
+      return startWave();
+    }
     const top = new THREE.Color(bd.top),
       hor = new THREE.Color(bd.fog),
       R = LAND_EDGE * BLOCK * 1.2,
@@ -3212,7 +3135,7 @@ export function stage(canvas, Controls) {
     scene.add(sky);
     if (built) {
       world = built;
-      strip?.attach(world);
+      strip.attach(world.userData.strip ? world : null);
       scene.add(world);
       world.userData.avoid = pendingRects;
       world.userData.clear = clearAt;
@@ -3247,7 +3170,6 @@ export function stage(canvas, Controls) {
     }
     mist = null;
     startWave();
-    warmPlains();
   };
   return api;
 }

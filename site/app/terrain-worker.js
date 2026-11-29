@@ -262,7 +262,7 @@ function plainPatch({ tile, files: texts, opt, warm }) {
 function build({ tile, files: texts, patterns, opt }) {
   const t0 = performance.now();
   const { files, T, covers } = terrainOf(tile, texts);
-  const { FIX, BL, levels, treeR, ground, under, fallback, strip, period, part } = opt;
+  const { FIX, BL, levels, treeR, ground, under, fallback, strip, period, part, water, bank } = opt;
   // part {w, W}: this worker's share when the land is split over W workers: bands of 32 blocks down z, every W-th one; a row's
   // neighbours are worked out too (its sides need their heights). The page joins the shares (terrain.js plan)
   const own = z => !part || ((Math.floor((z + 10240) / 32) % part.W) + part.W) % part.W === part.w;
@@ -271,6 +271,18 @@ function build({ tile, files: texts, patterns, opt }) {
   const PER = period || 0,
     fold = z => (PER ? ((((z + PER / 2) % PER) + PER) % PER) - PER / 2 : z),
     SEAM = 24;
+  // river and shore scenes carve their water right into the strip's lane, with periods matching the lane width (2 * FIX) and length (640)
+  const TAU = Math.PI * 2,
+    bend = x => Math.sin((TAU * x) / (2 * FIX)),
+    half64 = v => (((((v % 64) + 64) % 64) + 32) % 64) - 32,
+    half128 = v => (((((v % 128) + 128) % 128) + 64) % 128) - 64,
+    wet =
+      strip && water?.kind === 'river'
+        ? (x, z) => Math.abs(half64(z + 17 - 4 * bend(x))) < 4.5
+        : strip && water?.kind === 'shore'
+          ? (x, z) => Math.abs(half128(z + 40 - 3 * bend(x))) < 26
+          : null,
+    deep = water?.depth || 2;
   // how far a column is from the level ground: from the clearing's middle, or (the strip) from the lane's middle line
   const away = (lx, lz) => (strip ? Math.abs(lx) : Math.hypot(lx, lz));
   const fluidAt = (x, z, top) => {
@@ -313,8 +325,11 @@ function build({ tile, files: texts, patterns, opt }) {
   const column0 = (lx, lz, far) => {
     const x = ox + lx,
       z = oz + lz,
-      top = T.top(x, z),
-      d = away(lx, lz),
+      d = away(lx, lz);
+    if (wet && d <= FIX && wet(lx, lz)) {
+      return [-deep, nameId(water.bed || ground), nameId(under), Math.max(1, deep - 1), 0, 1];
+    }
+    const top = T.top(x, z),
       k = smooth((d - FIX) / BL);
     let [wl, wk, wb] = fluidAt(x, z, top);
     let h = top + 1 - S0,
@@ -327,10 +342,10 @@ function build({ tile, files: texts, patterns, opt }) {
       wk = 0;
     }
     h = Math.round(h * k);
-    if (strip && d < FIX) wl = NONE; // the lane stays dry
+    if (strip && d <= FIX) wl = NONE;
     const first = L.find(l => l[0] !== 'Empty' && tops(l[0])),
-      topB = first ? first[0] : names[0],
-      rest = L.filter(l => l !== first && l[0] !== 'Empty' && tops(l[0])),
+      rest = L.filter(l => l !== first && l[0] !== 'Empty' && tops(l[0]));
+    let topB = first ? first[0] : names[0],
       underB = rest.length ? rest[0][0] : first && first[1] > 1 ? first[0] : under,
       underN = rest.length
         ? Math.min(
@@ -338,6 +353,11 @@ function build({ tile, files: texts, patterns, opt }) {
             rest.reduce((t, l) => t + l[1], 0)
           )
         : 3;
+    if (strip && bank && d <= FIX) {
+      topB = ground;
+      underB = under;
+      underN = Math.max(underN, deep);
+    }
     return [h, nameId(topB), nameId(underB), underN, wl === NONE ? NONE : Math.max(h, wl - S0), wk];
   };
   const grids = [];
@@ -530,16 +550,35 @@ function build({ tile, files: texts, patterns, opt }) {
     land = [],
     // where the page lays the strip's piece: every lane length out to the band's ends (just the one piece elsewhere)
     K = PER ? Math.ceil((ZL - PER / 2) / PER) : 0,
-    copies = Array.from({ length: 2 * K + 1 }, (_, i) => (i - K) * PER);
+    copies = Array.from({ length: 2 * K + 1 }, (_, i) => (i - K) * PER),
+    wetTot = (water?.plants || []).reduce((t, p) => t + p[1], 0),
+    pickWet = (x, z) => {
+      const fz = fold(z);
+      let h = (Math.imul(x | 0, 374761393) + Math.imul(fz | 0, 668265263)) ^ 0x5bf03635;
+      h = Math.imul(h ^ (h >>> 13), 1274126177);
+      const r = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+      if (r >= (water.density || 0)) return null;
+      let u = ((r / water.density) * wetTot) % wetTot;
+      for (const [n, w] of water.plants) if ((u -= w) <= 0) return n;
+      return water.plants[0][0];
+    };
   for (let j = 0; j < L0.nz; j++)
     for (let i = 0; i < L0.nx; i++) {
       const k = j * L0.nx + i,
         x = -L0.E + i,
         z = -L0.EZ + j,
         d = Math.hypot(x, z);
-      if (!own(z) || L0.H[k] === NONE || L0.WL[k] !== NONE || (strip ? Math.abs(x) > opt.coverR : d < FIX || d > opt.coverR)) continue;
-      const c = covers(ox + x, oz + fold(z), L0.H[k] + S0, names[L0.TOP[k]]); // (the strip's plants repeat with its land)
-      if (c) for (const o of copies) if (Math.abs(o) <= PER) land.push(x, z + o, L0.H[k], nameId(c)); // (plants: a lane either way is plenty)
+      if (!own(z) || L0.H[k] === NONE || (strip ? Math.abs(x) > opt.coverR : d < FIX || d > opt.coverR)) continue;
+      if (L0.WL[k] !== NONE) {
+        if (wet && wetTot && Math.abs(x) <= FIX) {
+          const wp = pickWet(x, z);
+          if (wp) for (const o of copies) if (Math.abs(o) <= PER) land.push(x, z + o, L0.H[k], nameId(wp));
+        }
+        continue;
+      }
+      // the strip's plants repeat with its land
+      const c = covers(ox + x, oz + fold(z), L0.H[k] + S0, names[L0.TOP[k]]);
+      if (c) for (const o of copies) if (Math.abs(o) <= PER) land.push(x, z + o, L0.H[k], nameId(c));
     }
   return {
     ox,

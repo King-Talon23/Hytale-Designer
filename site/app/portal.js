@@ -1,4 +1,4 @@
-// The strip (a prototype, on local test pages with ?strip): the character walks a straight flat lane through the biome's land, the land
+// The strip: the character walks a straight flat lane through the biome's land, the land
 // moving with the walk. At the lane's left and right edges a pair of portals opens when the character comes near either edge.
 // Along the lane there is no portal to see: its land repeats every lane length, so walking on past its end simply carries on at its
 // start. Nothing of the loop shows: no frame, and the character is never seen again down the lane (only the side portals show it).
@@ -191,15 +191,24 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
     attach(w) {
       world = w;
       P[0] = P[1] = 0;
+      camGap = Infinity;
       const c = camAt();
       for (const a of axes) Object.assign(a, { behind: 0, through: 0, last: c[a.i], lastU: c[1 - a.i] });
-      for (const p of all) Object.assign(p, { want: false, o: 0, shownR: 0 });
+      for (const p of all) {
+        Object.assign(p, { want: false, o: 0, shownR: 0 });
+        p.mesh.visible = false;
+        for (const m of p.nest) m.visible = false;
+      }
       lastY = cam.position.y;
       if (world) world.position.set(0, 0, 0);
     },
     step(dt, vx, vz) {
       t += dt;
-      if (!world) return;
+      if (!world || world.userData.isFalling?.()) {
+        camGap = Infinity;
+        for (const p of all) p.mesh.visible = false;
+        return;
+      }
       P[0] += vx * dt;
       P[1] += vz * dt;
       // along the lane: past its end the character is at its start (the land there is the same, so nothing shows)
@@ -277,7 +286,7 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
     // too, where the lane puts it; from behind, the bubble shows the land beyond the other edge and hides what stands behind it
     before() {
       const shown = all.filter(p => p.mesh.visible);
-      if (!world || !shown.length) return;
+      if (!world || world.userData.isFalling?.() || !shown.length) return;
       renderer.getDrawingBufferSize(size);
       const before = renderer.getRenderTarget(),
         clip = renderer.clippingPlanes,
