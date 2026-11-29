@@ -6,6 +6,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -54,11 +55,10 @@ final class Wardrobe {
                 if (j.has("keepOwn") && j.get("keepOwn").isJsonArray()) for (JsonElement k : j.getAsJsonArray("keepOwn")) if (k.isJsonPrimitive() && SkinEditorPlugin.SLOTS.contains(k.getAsString())) keep.add(k.getAsString());
                 boolean fav = j.has("favourite") && j.get("favourite").isJsonPrimitive() && j.get("favourite").getAsBoolean();
                 out.add(new Look(name, j.getAsJsonObject("skin"), keep, picture(dir.resolve(stem + ".png")), fav));
-                if (out.size() >= 60) break;
             } catch (Exception e) { /* a broken file is skipped */ }
         }
         out.sort(Comparator.comparing(l -> !l.fav()));     // stable: name order kept within each group
-        return out;
+        return out.size() > 60 ? new ArrayList<>(out.subList(0, 60)) : out;
     }
 
     private String picture(Path png) {
@@ -174,6 +174,8 @@ final class Wardrobe {
 
     private void write(JsonObject w) throws Exception {
         Path f = skinsDir.get().resolve("Wearing.json"), tmp = f.resolveSibling("Wearing.json.part");
-        Files.writeString(tmp, GSON.toJson(w)); Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        Files.writeString(tmp, GSON.toJson(w));
+        try { Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
+        catch (AtomicMoveNotSupportedException e) { Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING); }
     }
 }

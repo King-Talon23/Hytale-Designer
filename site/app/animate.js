@@ -997,8 +997,7 @@ export function createAnimate(ctx) {
           k => (AN.a.nodeAnimations[b][k] || []).length && JSON.stringify(val(b, k, 0)) !== JSON.stringify(val(b, k, n))
         )
       );
-      out.seam = worst > 8;
-      void shapes;
+      out.seam = worst > 8 || shapes;
     }
     const pel = group('Pelvis'),
       yaws = [];
@@ -1518,7 +1517,7 @@ export function createAnimate(ctx) {
             if (!r.ok && r.status !== 404) throw new Error((await r.json().catch(() => ({}))).error || 'Could not unpublish');
             delete PUBS[rec.id];
           } else {
-            const out = A.write(x.a),
+            const out = JSON.parse(A.write(x.a)),
               keys = Object.values(out.nodeAnimations).reduce((s, tr) => s + A.TRACKS.reduce((t, k) => t + (tr[k] || []).length, 0), 0),
               size = JSON.stringify({
                 formatVersion: 1,

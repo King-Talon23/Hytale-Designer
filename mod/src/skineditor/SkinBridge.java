@@ -10,6 +10,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -83,7 +84,9 @@ final class SkinBridge {
                             h.set("Content-Type", "application/octet-stream"); x.sendResponseHeaders(200, b.length); try (OutputStream o = x.getResponseBody()) { o.write(b); } }
                         case "PUT" -> { byte[] b = readBody(x.getRequestBody()); if (b == null) { send(x, 413, "{\"error\":\"too large\"}"); return; }
                             Files.createDirectories(f.getParent()); Path tmp = f.resolveSibling(f.getFileName() + ".part"); Files.write(tmp, b);
-                            Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); send(x, 200, "{\"ok\":true}"); }
+                            try { Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE); }
+                            catch (AtomicMoveNotSupportedException e) { Files.move(tmp, f, StandardCopyOption.REPLACE_EXISTING); }
+                            send(x, 200, "{\"ok\":true}"); }
                         case "DELETE" -> { Files.deleteIfExists(f); send(x, 200, "{\"ok\":true}"); }
                         default -> send(x, 405, "{\"error\":\"method\"}");
                     }

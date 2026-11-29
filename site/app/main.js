@@ -1578,6 +1578,7 @@ for (const ev of ['keydown', 'pointerdown', 'wheel'])
     ev,
     e => {
       if (ASIDE || HANDING) {
+        if (e.target?.closest?.('.elsewhere')) return;
         e.stopImmediatePropagation();
         if (ev !== 'wheel') e.preventDefault();
       }

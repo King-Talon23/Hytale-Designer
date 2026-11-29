@@ -157,6 +157,7 @@ async function takeAsset(meta, bytes, have) {
   if (
     !meta ||
     typeof meta.id !== 'string' ||
+    !/^[A-Za-z0-9_-]{2,64}$/.test(meta.id) ||
     have.has(meta.id) ||
     have.size >= assets.MAX ||
     bytes.length > 2_000_000 ||
@@ -615,6 +616,7 @@ async function attach() {
         }
         known.add(ASSET_DIR + '/' + name);
         known.add(ASSET_DIR + '/' + name.replace(/\.json$/i, '.png'));
+        known.add(ASSET_DIR + '/' + name.replace(/\.json$/i, '.blockymodel'));
         if (await takeAsset(meta, new Uint8Array(await png.arrayBuffer()), have)) imported++;
       } catch {
         /* not one of ours */
