@@ -4,6 +4,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 
 const BLOCK = 64;
+// the land's corners are 16-bit fractions of 32767 20ths of a block (terrain-worker.js Faces): the mesh is scaled up by this
+export const LAND_UNIT = (BLOCK / 20) * 32767;
 export const LIFT = 0.004; // the land's tops sit a hair above the sliding clearing's, so the two never flicker where they overlap
 
 // building a new place's land is long work on the page's own thread: it stops every few ms to let a frame be drawn, so the
@@ -76,39 +78,45 @@ const repeat = mat => {
 };
 
 // faces split into shares ('key#n': the strip's stretches down the lane, or the workers' shares): each key's shares joined in order,
-// with where each starts (only a strip's stretches use that, to leave out the ones in the haze)
-function joinShares(faces) {
+// with where each starts (only a strip's stretches use that, to leave out the ones in the haze). list: several such sets (a land's
+// near ring and the rest), whose shares of a stretch go together
+function joinShares(list) {
   const by = new Map();
-  for (const [k, f] of Object.entries(faces)) {
-    const [key, c] = k.split('#');
-    (by.get(key) || by.set(key, []).get(key))[+(c || 0)] = f;
-  }
+  for (const faces of list)
+    for (const [k, f] of Object.entries(faces)) {
+      const [key, c] = k.split('#'),
+        parts = by.get(key) || by.set(key, []).get(key);
+      (parts[+(c || 0)] ||= []).push(f);
+    }
   const out = {};
   for (const [key, parts] of by) {
     const n = parts.length;
-    if (n === 1 && parts[0]) {
-      out[key] = parts[0];
+    if (n === 1 && parts[0]?.length === 1) {
+      out[key] = parts[0][0];
       continue;
     }
     const at = new Uint32Array(n + 1),
-      len = parts.reduce((t, f) => t + (f ? f.uv.length / 2 : 0), 0),
-      j = {
-        pos: new Float32Array(len * 3),
-        uv: new Float32Array(len * 2),
-        nor: new Int8Array(len * 3),
-        cell: new Float32Array(len * 2),
-        at,
-      };
+      all = parts.flat().filter(f => f),
+      len = all.reduce((t, f) => t + f.uv.length / 2, 0),
+      one = all[0],
+      j = { at };
+    for (const [a, w] of [
+      ['pos', 4],
+      ['uv', 2],
+      ['nor', 4],
+      ['cell', 2],
+    ])
+      j[a] = new one[a].constructor(len * w);
     let v = 0;
     for (let c = 0; c < n; c++) {
       at[c] = v;
-      const f = parts[c];
-      if (!f) continue;
-      j.pos.set(f.pos, v * 3);
-      j.uv.set(f.uv, v * 2);
-      j.nor.set(f.nor, v * 3);
-      j.cell.set(f.cell, v * 2);
-      v += f.uv.length / 2;
+      for (const f of parts[c] || []) {
+        j.pos.set(f.pos, v * 4);
+        j.uv.set(f.uv, v * 2);
+        j.nor.set(f.nor, v * 4);
+        j.cell.set(f.cell, v * 2);
+        v += f.uv.length / 2;
+      }
     }
     at[n] = v;
     out[key] = j;
@@ -116,7 +124,8 @@ function joinShares(faces) {
   return out;
 }
 
-// the land: the worker's faces ('Name|top|variant', 'Name|side', 'water', 'lava') as meshes on the blocks' own materials.
+// the land: the worker's faces ('Name|top|variant', 'Name|side', 'water', 'lava') as meshes on the blocks' own materials, packed small
+// (terrain-worker.js Faces): corners in 20ths of a block, scaled up by the mesh, and raised the LIFT hair the packing leaves off
 // parts(name) -> the block's [{ geo, mat }] (mat: [+x, -x, top, bottom, +z, -z] for a cube)
 // data.copies (the strip): the faces are one lane length of land, laid again at each of these z offsets (blocks); the copies share
 // the piece's geometry, each with its own column middles so the change-of-place wave still runs outward over them
@@ -146,7 +155,7 @@ export function warmUp(renderer, o) {
 export async function land(data, { parts, water, lava, renderer }) {
   const g = new THREE.Group(),
     copies = data.copies || [0];
-  for (const [k, f] of Object.entries(joinShares(data.faces))) {
+  for (const [k, f] of Object.entries(joinShares([].concat(data.faces)))) {
     let mat = null;
     if (k === 'water') mat = water ? (await water())[0].mat : null;
     else if (k === 'lava') mat = lava ? (await lava())[0].mat : null;
@@ -157,11 +166,11 @@ export async function land(data, { parts, water, lava, renderer }) {
     }
     if (!mat) continue;
     await breathe();
-    const pos = new THREE.BufferAttribute(f.pos, 3),
-      uv = new THREE.BufferAttribute(f.uv, 2),
-      nor = new THREE.BufferAttribute(f.nor, 3, true);
+    const pos = new THREE.BufferAttribute(f.pos, 4, true),
+      uv = new THREE.Float16BufferAttribute(f.uv, 2),
+      nor = new THREE.BufferAttribute(f.nor, 4, true);
     // the column middles are shared too: each copy's own offset down the lane is added in the wave's shader (figure.js landDz)
-    const cell = new THREE.BufferAttribute(f.cell, 2);
+    const cell = new THREE.BufferAttribute(f.cell, 2, true);
     let sphere = null;
     for (const o of copies) {
       const geo = new THREE.BufferGeometry(),
@@ -171,11 +180,12 @@ export async function land(data, { parts, water, lava, renderer }) {
       geo.setAttribute('normal', nor);
       geo.setAttribute('landC', cell);
       // its bounds: all the land round the middle (working them out ran over every corner of a big land in one go)
-      if (!sphere) sphere = new THREE.Sphere(new THREE.Vector3(), 4096 * BLOCK);
+      if (!sphere) sphere = new THREE.Sphere(new THREE.Vector3(), (4096 * BLOCK) / LAND_UNIT);
       geo.boundingSphere = sphere.clone();
       const m = new THREE.Mesh(geo, repeat(mat));
       if (f.at && data.stretch) m.userData.zs = { at: f.at, dz, ...data.stretch }; // where each stretch's faces start (figure.js hideFar)
-      m.position.z = dz;
+      m.position.set(0, LIFT * BLOCK, dz);
+      m.scale.setScalar(LAND_UNIT);
       m.userData.landDz = dz;
       m.updateMatrix();
       m.matrixAutoUpdate = false;
