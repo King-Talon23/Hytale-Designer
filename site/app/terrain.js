@@ -15,29 +15,55 @@ export async function breathe() {
   since = performance.now();
 }
 
-let worker = null,
+// the land's numbers, worked out in workers: a land is split over several (each a share of bands down z, terrain-worker.js build),
+// which work at once and are joined here; a plain patch goes to the first
+const POOL = Math.max(1, Math.min(4, (globalThis.navigator?.hardwareConcurrency || 4) - 1));
+let workers = [],
   seq = 0;
 const waiting = new Map();
-// the land's numbers, worked out in a worker
-export function plan(msg) {
-  if (!worker) {
-    worker = new Worker(new URL('./terrain-worker.js', import.meta.url), { type: 'module' });
-    worker.onmessage = e => {
-      const w = waiting.get(e.data.id);
+function ask(w, msg) {
+  if (!workers[w]) {
+    const wk = new Worker(new URL('./terrain-worker.js', import.meta.url), { type: 'module' });
+    wk.onmessage = e => {
+      const q = waiting.get(e.data.id);
       waiting.delete(e.data.id);
-      if (w) e.data.error ? w[1](new Error(e.data.error)) : w[0](e.data);
+      if (q) e.data.error ? q[1](new Error(e.data.error)) : q[0](e.data);
     };
-    worker.onerror = e => {
-      for (const [, w] of waiting) w[1](new Error(e.message || 'terrain worker failed'));
-      waiting.clear();
-      worker = null;
+    wk.onerror = e => {
+      for (const [id, q] of waiting) if (q[2] === w) q[1](new Error(e.message || 'terrain worker failed')), waiting.delete(id);
+      workers[w] = null;
     };
+    workers[w] = wk;
   }
   const id = ++seq;
   return new Promise((ok, no) => {
-    waiting.set(id, [ok, no]);
-    worker.postMessage({ ...msg, id });
+    waiting.set(id, [ok, no, w]);
+    workers[w].postMessage({ ...msg, id });
   });
+}
+export async function plan(msg) {
+  if (msg.type === 'plain' || POOL < 2) return ask(0, msg);
+  const rs = await Promise.all(
+    Array.from({ length: POOL }, (_, w) =>
+      ask(w, { ...msg, key: msg.key && msg.key + '|' + w + '/' + POOL, opt: { ...msg.opt, part: { w, W: POOL } } })
+    )
+  );
+  // joined: the faces stay in their shares ('key#n', joined into one geometry per key in land()), the plants' block names made one list
+  const names = [...rs[0].names],
+    at = new Map(names.map((n, i) => [n, i])),
+    covers = new Int16Array(rs.reduce((t, r) => t + r.covers.length, 0)),
+    trees = new Float32Array(rs.reduce((t, r) => t + r.trees.length, 0));
+  let c = 0,
+    t = 0;
+  for (const r of rs) {
+    const id = r.names.map(n => (at.has(n) ? at.get(n) : (at.set(n, names.length), names.push(n), names.length - 1)));
+    covers.set(r.covers, c);
+    for (let i = c + 3; i < c + r.covers.length; i += 4) covers[i] = id[covers[i]];
+    c += r.covers.length;
+    trees.set(r.trees, t);
+    t += r.trees.length;
+  }
+  return { ...rs[0], names, covers, trees, faces: Object.assign({}, ...rs.map(r => r.faces)), ms: Math.max(...rs.map(r => r.ms)) };
 }
 
 const repeat = mat => {
@@ -49,16 +75,21 @@ const repeat = mat => {
   return mat;
 };
 
-// the strip's faces come split into stretches down the lane ('key#n'): each key's stretches joined in order, with where each starts
-function joinStretches(faces, { per, ch }) {
-  const n = per / ch,
-    by = new Map();
+// faces split into shares ('key#n': the strip's stretches down the lane, or the workers' shares): each key's shares joined in order,
+// with where each starts (only a strip's stretches use that, to leave out the ones in the haze)
+function joinShares(faces) {
+  const by = new Map();
   for (const [k, f] of Object.entries(faces)) {
     const [key, c] = k.split('#');
-    (by.get(key) || by.set(key, []).get(key))[+c] = f;
+    (by.get(key) || by.set(key, []).get(key))[+(c || 0)] = f;
   }
   const out = {};
   for (const [key, parts] of by) {
+    const n = parts.length;
+    if (n === 1 && parts[0]) {
+      out[key] = parts[0];
+      continue;
+    }
     const at = new Uint32Array(n + 1),
       len = parts.reduce((t, f) => t + (f ? f.uv.length / 2 : 0), 0),
       j = {
@@ -89,10 +120,33 @@ function joinStretches(faces, { per, ch }) {
 // parts(name) -> the block's [{ geo, mat }] (mat: [+x, -x, top, bottom, +z, -z] for a cube)
 // data.copies (the strip): the faces are one lane length of land, laid again at each of these z offsets (blocks); the copies share
 // the piece's geometry, each with its own column middles so the change-of-place wave still runs outward over them
-export async function land(data, { parts, water, lava }) {
+// a new mesh's arrays sent to the graphics card now, by drawing it once into a 1-pixel target with a plain material: done one mesh at
+// a time between frames as a land is put together, so the frame the land joins the scene has nothing left to send
+let warmS = null,
+  warmT = null,
+  warmC = null;
+export function warmUp(renderer, o) {
+  if (!renderer || o.parent) return;
+  if (!warmS) {
+    warmS = new THREE.Scene();
+    warmS.overrideMaterial = new THREE.MeshBasicMaterial();
+    warmT = new THREE.WebGLRenderTarget(1, 1);
+    warmC = new THREE.Camera();
+  }
+  const cull = o.frustumCulled,
+    was = renderer.getRenderTarget();
+  o.frustumCulled = false;
+  warmS.add(o);
+  renderer.setRenderTarget(warmT);
+  renderer.render(warmS, warmC);
+  renderer.setRenderTarget(was);
+  warmS.remove(o);
+  o.frustumCulled = cull;
+}
+export async function land(data, { parts, water, lava, renderer }) {
   const g = new THREE.Group(),
     copies = data.copies || [0];
-  for (const [k, f] of Object.entries(data.stretch ? joinStretches(data.faces, data.stretch) : data.faces)) {
+  for (const [k, f] of Object.entries(joinShares(data.faces))) {
     let mat = null;
     if (k === 'water') mat = water ? (await water())[0].mat : null;
     else if (k === 'lava') mat = lava ? (await lava())[0].mat : null;
@@ -120,13 +174,14 @@ export async function land(data, { parts, water, lava }) {
       if (!sphere) sphere = new THREE.Sphere(new THREE.Vector3(), 4096 * BLOCK);
       geo.boundingSphere = sphere.clone();
       const m = new THREE.Mesh(geo, repeat(mat));
-      if (f.at) m.userData.zs = { at: f.at, dz, ...data.stretch }; // where each stretch's faces start (figure.js hideFar)
+      if (f.at && data.stretch) m.userData.zs = { at: f.at, dz, ...data.stretch }; // where each stretch's faces start (figure.js hideFar)
       m.position.z = dz;
       m.userData.landDz = dz;
       m.updateMatrix();
       m.matrixAutoUpdate = false;
       m.userData.ownGeo = true;
       m.userData.land = true;
+      if (o === copies[0]) warmUp(renderer, m); // (the copies share its arrays)
       g.add(m);
     }
   }
@@ -416,4 +471,81 @@ export function billboards(pic, matrices) {
   im.userData.own = true;
   im.userData.sharedPicture = true; // the picture itself is kept for the next time this tree is needed
   return im;
+}
+
+// ---- the strip's plants making way (figure.js)
+// a strip land plant's material: the same rule as the plain's plants in layout() (live), worked out on the card because the strip
+// lays its land many times down the lane. A plant sinks out of the clearing round the character (uNearClear blocks), the camera's
+// lens and any set piece; one nearer the camera than the character whose box covers the character's on screen (uNearMe) shrinks,
+// down to below the sight line to the feet. The character stands at the middle (the strip slides its land under it)
+export const NEAR_RECTS = 8;
+// how gently plants make way (live and strip): fades in blocks; margin/ramp: how far off the character on screen a shrink starts
+export const MAKE_WAY = { clear: 3, lens: 3, margin: 0.12, ramp: 0.32, rect: 1.5, side: 1.5 };
+export function nearPlant(m, U, bb) {
+  const c = m.clone(),
+    tall = bb.max.y / BLOCK,
+    wide = Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z) / BLOCK,
+    f = v => v.toFixed(4),
+    size = { value: new THREE.Vector2(tall, wide) }; // a uniform, not written into the shader: one shader for every plant and tree
+  c.userData = { ...m.userData, nearPlant: true };
+  c.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U, { uNearSize: size });
+    sh.vertexShader =
+      'uniform vec2 uNearSize; uniform vec3 uNearCam; uniform float uNearClear; uniform float uNearBody; uniform vec4 uNearMe; uniform float uNearMeOn;\n' +
+      'uniform vec4 uNearRects[' +
+      NEAR_RECTS +
+      ']; uniform int uNearRectN;\n' +
+      'float nearE(float v) { return smoothstep(0.0, 1.0, v); }\n' +
+      // a box (blocks) on screen as [x0, y0, x1, y1] in -1..1; ok false when part of it is behind the camera (onScreen())
+      'vec4 nearBox(vec3 a, vec3 b, out bool ok) { vec4 r = vec4(1e9, 1e9, -1e9, -1e9); ok = true;\n' +
+      '  for (int i = 0; i < 8; i++) { vec3 q = vec3(i % 2 == 0 ? a.x : b.x, (i / 2) % 2 == 0 ? a.y : b.y, i / 4 == 0 ? a.z : b.z);\n' +
+      '    vec4 h = projectionMatrix * viewMatrix * vec4(q * ' +
+      f(BLOCK) +
+      ', 1.0);\n' +
+      '    if (h.w <= 0.0 || h.z / h.w > 1.0) ok = false;\n' +
+      '    vec2 n = h.xy / h.w; r.xy = min(r.xy, n); r.zw = max(r.zw, n); }\n' +
+      '  return r; }\n' +
+      sh.vertexShader.replace(
+        '#include <begin_vertex>',
+        [
+          '#include <begin_vertex>',
+          '#ifdef USE_INSTANCING',
+          'vec3 nearO = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz / ' + f(BLOCK) + ';',
+          'vec3 nearC = uNearCam / ' + f(BLOCK) + ';',
+          'float nearT = uNearSize.x, nearW = uNearSize.y;',
+          'float nearX = nearO.x, nearY = nearO.y, nearZ = nearO.z;',
+          'float nearK = min(nearE((length(nearO.xz) - uNearClear) / ' +
+            f(MAKE_WAY.clear) +
+            '), nearE((length(nearO.xz - nearC.xz) - 1.2) / ' +
+            f(MAKE_WAY.lens) +
+            '));',
+          'float nearS = 1.0;',
+          'float nearL = max(length(nearC.xz), 1.0);',
+          'if (uNearMeOn > 0.5) {',
+          '  float t = (nearX * nearC.x + nearZ * nearC.z) / (nearL * nearL);',
+          '  float side = nearW + uNearBody + 2.0 + ' + f(MAKE_WAY.side) + ' - abs(nearX * nearC.z - nearZ * nearC.x) / nearL;',
+          '  if (t > 0.0 && t < 1.0 && side > 0.0) {',
+          '    bool ok;',
+          '    vec4 pr = nearBox(vec3(nearX - nearW, nearY, nearZ - nearW), vec3(nearX + nearW, nearY + nearT, nearZ + nearW), ok);',
+          '    float o = ok ? min(min(pr.z, uNearMe.z) - max(pr.x, uNearMe.x), min(pr.w, uNearMe.w) - max(pr.y, uNearMe.y)) : 1.0;',
+          '    nearS = 1.0 - (1.0 - max(0.15, min(1.0, (t * nearC.y - nearY - 0.1) / max(nearT, 0.01)))) * nearE((o + ' +
+            f(MAKE_WAY.margin) +
+            ') / ' +
+            f(MAKE_WAY.ramp) +
+            ') * nearE(side / ' +
+            f(MAKE_WAY.side) +
+            ') * nearE(t / 0.1) * nearE((1.0 - t) / 0.1);',
+          '  }',
+          '}',
+          'for (int i = 0; i < ' + NEAR_RECTS + '; i++) { if (i >= uNearRectN) break; vec4 r = uNearRects[i];',
+          '  float out_ = max(max(r.x - 0.6 - nearX, nearX - r.z - 0.6), max(r.y - 0.6 - nearZ, nearZ - r.w - 0.6));',
+          '  nearK = min(nearK, nearE(out_ / ' + f(MAKE_WAY.rect) + ')); }',
+          'transformed *= nearK < 0.02 ? 0.0 : nearS;',
+          'transformed.y -= (1.0 - nearK) * 2.2 * ' + f(BLOCK) + ';',
+          '#endif',
+        ].join('\n')
+      );
+  };
+  c.customProgramCacheKey = () => 'near';
+  return c;
 }

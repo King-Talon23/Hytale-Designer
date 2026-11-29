@@ -4,6 +4,7 @@ import * as db from './db.js';
 import { toolIcon } from './toolicons.js';
 import { cleanName } from './skin.js';
 import * as prefs from './prefs.js';
+import { prefetchLand } from './figure.js';
 
 export function createStage(app) {
   const { $, el, say, animThumb, viewInset } = app;
@@ -66,6 +67,20 @@ export function createStage(app) {
   }
   let bdShown = null;
   const setBdShown = v => (bdShown = v);
+  // the pointer resting on a place in the menu (or the keys reaching it) starts working out its land, so it is ready when picked
+  let soon = null;
+  const prefetch = k => {
+    clearTimeout(soon);
+    if (k !== 'dark' && k !== bdShown)
+      soon = setTimeout(
+        () =>
+          backdropSpec(k).then(
+            sp => prefetchLand(sp.sc, sp.tint),
+            () => {}
+          ),
+        120
+      );
+  };
   async function showBackdrop(key) {
     if (!app.st || key === bdShown) return;
     const wave = true; /* every place spreads out from the character in the block wave, the first one too (opening the page on it) */
@@ -218,6 +233,8 @@ export function createStage(app) {
                       class: 'bdopt' + (k === bd ? ' on' : ''),
                       role: 'option',
                       'aria-selected': String(k === bd),
+                      onpointerenter: () => prefetch(k),
+                      onfocus: () => prefetch(k),
                       onclick: e => {
                         e.stopPropagation();
                         box._open = false;

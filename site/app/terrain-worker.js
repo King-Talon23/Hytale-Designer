@@ -13,21 +13,20 @@ const NONE = -32768,
 const smooth = t => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 const kept = new Map();
 
-self.onmessage = e => {
+self.onmessage = async e => {
   const { id, key } = e.data;
   try {
-    // plain patches are kept by the page, so only the land is kept here
-    const keep = key && e.data.type !== 'plain';
+    // plain patches are kept by the page, so only the land is kept here (and in the browser's storage, saved)
+    const keep = key && e.data.type !== 'plain',
+      sk = keep && storeKey(e.data);
     let out = keep && kept.get(key);
-    if (out) {
-      kept.delete(key);
+    if (out) kept.delete(key);
+    else if (keep) out = await saved(sk);
+    const fresh = !out;
+    if (fresh) out = e.data.type === 'plain' ? plainPatch(e.data) : build(e.data);
+    if (keep) {
       kept.set(key, out);
-    } else {
-      out = e.data.type === 'plain' ? plainPatch(e.data) : build(e.data);
-      if (keep) {
-        kept.set(key, out);
-        while (kept.size > KEEP) kept.delete(kept.keys().next().value);
-      }
+      while (kept.size > KEEP) kept.delete(kept.keys().next().value);
     }
     // the arrays are copied here and handed over whole (not copied again on the page's side, where a big land took ~0.1 s to unpack on
     // a slow computer); the kept one stays here
@@ -39,10 +38,118 @@ self.onmessage = e => {
             ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, dup(x)]))
             : v;
     self.postMessage({ ...dup(out), id }, give);
+    if (fresh && keep) save(sk, out); // after it is handed over, so saving never holds the page up
   } catch (err) {
     self.postMessage({ id, error: String(err?.message || err) });
   }
 };
+
+// ---- worked-out land saved in the browser (IndexedDB), packed into one buffer and gzipped (about 6 MB a place on the strip), so
+// a place seen before, even in an earlier visit to the site, skips the working out. The key carries a fingerprint of the code and
+// the settings, so a change to either never serves an old land
+const SAVED = 64, // shares kept (a place is several, one per worker)
+  hash = t => {
+    let h = 2166136261;
+    for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619);
+    return (h >>> 0).toString(36);
+  };
+let codeMark = null,
+  dbp = null;
+const storeKey = d => {
+  codeMark ||= hash([build, makeTerrain, makePattern, makeCovers, findSite, Faces].map(String).join());
+  const sizes = Object.entries(d.files || {}).map(([k, t]) => k + ':' + t.length);
+  return (
+    d.key +
+    '|' +
+    codeMark +
+    '|' +
+    hash(JSON.stringify([d.opt, d.tile?.length, sizes, d.patterns?.map(p => [p.prefabs, String(p.json).length])]))
+  );
+};
+const db = () =>
+  (dbp ||= new Promise(ok => {
+    try {
+      const r = indexedDB.open('hd-land', 1);
+      r.onupgradeneeded = () => {
+        r.result.createObjectStore('land');
+        r.result.createObjectStore('used'); // when each was last used, apart from the big land itself
+      };
+      r.onsuccess = () => ok(r.result);
+      r.onerror = () => ok(null);
+    } catch {
+      ok(null);
+    }
+  }));
+const req = r => new Promise((ok, no) => ((r.onsuccess = () => ok(r.result)), (r.onerror = () => no(r.error))));
+const zip = async (buf, how) => new Response(new Blob([buf]).stream().pipeThrough(how)).arrayBuffer();
+function pack(out) {
+  const arrs = [],
+    walk = v =>
+      ArrayBuffer.isView(v)
+        ? { $: v.constructor.name, i: arrs.push(v) - 1 }
+        : v && typeof v === 'object' && !Array.isArray(v)
+          ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
+          : v,
+    head = new TextEncoder().encode(JSON.stringify(walk(out))),
+    at = [];
+  let n = (8 + head.length + 7) & ~7;
+  for (const a of arrs) at.push(n), (n = (n + a.byteLength + 7) & ~7);
+  const buf = new Uint8Array(n),
+    dv = new DataView(buf.buffer);
+  dv.setUint32(0, head.length, true);
+  buf.set(head, 8);
+  arrs.forEach((a, i) => buf.set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength), at[i]));
+  dv.setUint32(4, arrs.length, true);
+  return { buf: buf.buffer, at, sizes: arrs.map(a => a.length) };
+}
+function unpack({ buf, at, sizes }) {
+  const n = new DataView(buf).getUint32(0, true),
+    head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, n))),
+    walk = v =>
+      v && typeof v === 'object' && !Array.isArray(v)
+        ? '$' in v && 'i' in v
+          ? new self[v.$](buf, at[v.i], sizes[v.i])
+          : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]))
+        : v;
+  return walk(head);
+}
+async function saved(k) {
+  try {
+    const d = await db();
+    if (!d) return null;
+    const r = await req(d.transaction('land').objectStore('land').get(k));
+    if (!r) return null;
+    const out = unpack({ ...r, buf: await zip(r.gz, new DecompressionStream('gzip')) });
+    d.transaction('used', 'readwrite').objectStore('used').put(Date.now(), k); // (kept longest: the ones used last)
+    return out;
+  } catch {
+    return null;
+  }
+}
+async function save(k, out) {
+  try {
+    const d = await db();
+    if (!d || typeof CompressionStream === 'undefined') return;
+    const { buf, at, sizes } = pack(out),
+      gz = await zip(buf, new CompressionStream('gzip')),
+      tx = d.transaction(['land', 'used'], 'readwrite'),
+      st = tx.objectStore('land'),
+      u = tx.objectStore('used');
+    st.put({ gz, at, sizes }, k);
+    u.put(Date.now(), k);
+    const [ks, ts] = await Promise.all([req(u.getAllKeys()), req(u.getAll())]);
+    if (ks.length > SAVED)
+      for (const i of ks
+        .map((_, i) => i)
+        .sort((p, q) => ts[p] - ts[q])
+        .slice(0, ks.length - SAVED)) {
+        st.delete(ks[i]);
+        u.delete(ks[i]);
+      }
+  } catch {
+    /* no room, or no storage in this browser: it is worked out again next time */
+  }
+}
 
 // faces gathered per material: 'Name|top|variant', 'Name|side', 'water', 'lava'
 // the faces by key, in typed arrays that grow by doubling (pushing into plain arrays was most of the worker's time).
@@ -143,7 +250,10 @@ function plainPatch({ tile, files: texts, opt, warm }) {
 function build({ tile, files: texts, patterns, opt }) {
   const t0 = performance.now();
   const { files, T, covers } = terrainOf(tile, texts);
-  const { FIX, BL, levels, treeR, ground, under, fallback, strip, period } = opt;
+  const { FIX, BL, levels, treeR, ground, under, fallback, strip, period, part } = opt;
+  // part {w, W}: this worker's share when the land is split over W workers: bands of 32 blocks down z, every W-th one; a row's
+  // neighbours are worked out too (its sides need their heights). The page joins the shares (terrain.js plan)
+  const own = z => !part || ((Math.floor((z + 10240) / 32) % part.W) + part.W) % part.W === part.w;
   // the strip's land repeats along the lane every period blocks (its end portals loop it): z folded into one period, and the
   // last stretch before its end eased into the land at its start, so the two meet without a seam
   const PER = period || 0,
@@ -235,8 +345,11 @@ function build({ tile, files: texts, patterns, opt }) {
       UN = new Uint8Array(nx * nz),
       WL = new Int16Array(nx * nz).fill(NONE),
       WK = new Uint8Array(nx * nz);
+    const row = j => -EZ + (PER ? ((j % nz) + nz) % nz : j) * s,
+      need = j => own(row(j)) || own(row(j - 1)) || own(row(j + 1));
     for (let j = 0; j < nz; j++)
       for (let i = 0; i < nx; i++) {
+        if (part && !need(j)) break;
         const x0 = -E + i * s,
           z0 = -EZ + j * s;
         if (prevE && x0 >= -prevE && x0 + s - 1 <= prevE - 1 && z0 >= -prevEZ && z0 + s - 1 <= prevEZ - 1) continue; // the finer ring has it
@@ -260,7 +373,7 @@ function build({ tile, files: texts, patterns, opt }) {
   // the faces: a column's top, and its sides where a neighbour is lower (its top block's side, the blocks under it, then rock);
   // every face carries the middle of its column, so a change of place lifts each column whole
   const CH = 32, // the strip's stretches (blocks down the lane): the page draws only those the haze leaves in sight
-    F = new Faces(PER ? z => Math.max(0, Math.min(PER / CH - 1, Math.floor((z / BLOCK + PER / 2) / CH))) : null),
+    F = new Faces(PER ? z => Math.max(0, Math.min(PER / CH - 1, Math.floor((z / BLOCK + PER / 2) / CH))) : part ? () => part.w : null),
     FILL = 2;
   for (const L of grids) {
     const { s, E, EZ, nx, nz, H, TOP, UND, UN, WL, WK } = L,
@@ -269,6 +382,7 @@ function build({ tile, files: texts, patterns, opt }) {
         return i < 0 || j < 0 || i >= nx || j >= nz ? NONE : H[j * nx + i];
       };
     for (let j = 0; j < nz; j++) {
+      if (!own(-EZ + j * s)) continue;
       const z0 = -EZ + j * s - 0.5,
         z1 = z0 + s;
       for (let i = 0; i < nx; ) {
@@ -375,7 +489,7 @@ function build({ tile, files: texts, patterns, opt }) {
     for (const [x, z, r] of pat.points(ox - treeR, oz - zr, ox + treeR, oz + zr)) {
       const lx = x - ox,
         lz = z - oz;
-      if (PER && (lz < -PER / 2 || lz >= PER / 2)) continue;
+      if ((PER && (lz < -PER / 2 || lz >= PER / 2)) || !own(lz)) continue;
       let u = r * tot,
         pick = p.prefabs[p.prefabs.length - 1];
       for (const q of p.prefabs)
@@ -396,7 +510,7 @@ function build({ tile, files: texts, patterns, opt }) {
           lx = Math.round(gx + (r - 0.5) * cell * 0.8),
           lz = Math.round(gz + (((r * 97) % 1) - 0.5) * cell * 0.8),
           pick = fallback.prefabs[Math.floor(((r * 31) % 1) * fallback.prefabs.length)];
-        plant(lx, lz, pick, r);
+        if (own(lz)) plant(lx, lz, pick, r);
       }
   }
   // the plants on the land near the plain, the game's way (see makeCovers)
@@ -411,7 +525,7 @@ function build({ tile, files: texts, patterns, opt }) {
         x = -L0.E + i,
         z = -L0.EZ + j,
         d = Math.hypot(x, z);
-      if (L0.H[k] === NONE || L0.WL[k] !== NONE || (strip ? Math.abs(x) > opt.coverR : d < FIX || d > opt.coverR)) continue;
+      if (!own(z) || L0.H[k] === NONE || L0.WL[k] !== NONE || (strip ? Math.abs(x) > opt.coverR : d < FIX || d > opt.coverR)) continue;
       const c = covers(ox + x, oz + fold(z), L0.H[k] + S0, names[L0.TOP[k]]); // (the strip's plants repeat with its land)
       if (c) for (const o of copies) if (Math.abs(o) <= PER) land.push(x, z + o, L0.H[k], nameId(c)); // (plants: a lane either way is plenty)
     }

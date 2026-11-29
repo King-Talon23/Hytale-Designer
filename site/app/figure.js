@@ -5,7 +5,21 @@ import * as game from './game.js';
 import { FIELDS } from './game.js';
 import { BLOCKS, SET_PIECES, SCENES } from './scene-data.js';
 import { loose, refsOf } from './worldgen.js';
-import { plan as planLand, land as landMeshes, treeModel, picture, billboards, breathe, inLane, hideFar, LIFT } from './terrain.js';
+import {
+  plan as planLand,
+  land as landMeshes,
+  treeModel,
+  picture,
+  billboards,
+  breathe,
+  inLane,
+  hideFar,
+  LIFT,
+  warmUp,
+  nearPlant,
+  NEAR_RECTS,
+  MAKE_WAY,
+} from './terrain.js';
 import { createStrip } from './portal.js';
 // the strip and its portals: a prototype, on local test pages with ?strip only
 const STRIP = typeof location !== 'undefined' && location.hostname.endsWith('localhost') && /[?&]strip\b/.test(location.search),
@@ -15,81 +29,6 @@ const STRIP = typeof location !== 'undefined' && location.hostname.endsWith('loc
 const cache = new Map(),
   once = (k, f) => (cache.has(k) ? cache.get(k) : (cache.set(k, f()), cache.get(k)));
 export const clearCache = () => cache.clear();
-// a strip land plant's material: the same rule as the plain's plants in layout() (live), worked out on the card because the strip
-// lays its land many times down the lane. A plant sinks out of the clearing round the character (uNearClear blocks), the camera's
-// lens and any set piece; one nearer the camera than the character whose box covers the character's on screen (uNearMe) shrinks,
-// down to below the sight line to the feet. The character stands at the middle (the strip slides its land under it)
-const NEAR_RECTS = 8;
-// how gently plants make way (live and strip): fades in blocks; margin/ramp: how far off the character on screen a shrink starts
-const MAKE_WAY = { clear: 3, lens: 3, margin: 0.12, ramp: 0.32, rect: 1.5, side: 1.5 };
-function nearPlant(m, U, bb) {
-  const c = m.clone(),
-    tall = bb.max.y / BLOCK,
-    wide = Math.max(-bb.min.x, bb.max.x, -bb.min.z, bb.max.z) / BLOCK,
-    f = v => v.toFixed(4),
-    size = { value: new THREE.Vector2(tall, wide) }; // a uniform, not written into the shader: one shader for every plant and tree
-  c.userData = { ...m.userData, nearPlant: true };
-  c.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U, { uNearSize: size });
-    sh.vertexShader =
-      'uniform vec2 uNearSize; uniform vec3 uNearCam; uniform float uNearClear; uniform float uNearBody; uniform vec4 uNearMe; uniform float uNearMeOn;\n' +
-      'uniform vec4 uNearRects[' +
-      NEAR_RECTS +
-      ']; uniform int uNearRectN;\n' +
-      'float nearE(float v) { return smoothstep(0.0, 1.0, v); }\n' +
-      // a box (blocks) on screen as [x0, y0, x1, y1] in -1..1; ok false when part of it is behind the camera (onScreen())
-      'vec4 nearBox(vec3 a, vec3 b, out bool ok) { vec4 r = vec4(1e9, 1e9, -1e9, -1e9); ok = true;\n' +
-      '  for (int i = 0; i < 8; i++) { vec3 q = vec3(i % 2 == 0 ? a.x : b.x, (i / 2) % 2 == 0 ? a.y : b.y, i / 4 == 0 ? a.z : b.z);\n' +
-      '    vec4 h = projectionMatrix * viewMatrix * vec4(q * ' +
-      f(BLOCK) +
-      ', 1.0);\n' +
-      '    if (h.w <= 0.0 || h.z / h.w > 1.0) ok = false;\n' +
-      '    vec2 n = h.xy / h.w; r.xy = min(r.xy, n); r.zw = max(r.zw, n); }\n' +
-      '  return r; }\n' +
-      sh.vertexShader.replace(
-        '#include <begin_vertex>',
-        [
-          '#include <begin_vertex>',
-          '#ifdef USE_INSTANCING',
-          'vec3 nearO = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz / ' + f(BLOCK) + ';',
-          'vec3 nearC = uNearCam / ' + f(BLOCK) + ';',
-          'float nearT = uNearSize.x, nearW = uNearSize.y;',
-          'float nearX = nearO.x, nearY = nearO.y, nearZ = nearO.z;',
-          'float nearK = min(nearE((length(nearO.xz) - uNearClear) / ' +
-            f(MAKE_WAY.clear) +
-            '), nearE((length(nearO.xz - nearC.xz) - 1.2) / ' +
-            f(MAKE_WAY.lens) +
-            '));',
-          'float nearS = 1.0;',
-          'float nearL = max(length(nearC.xz), 1.0);',
-          'if (uNearMeOn > 0.5) {',
-          '  float t = (nearX * nearC.x + nearZ * nearC.z) / (nearL * nearL);',
-          '  float side = nearW + uNearBody + 2.0 + ' + f(MAKE_WAY.side) + ' - abs(nearX * nearC.z - nearZ * nearC.x) / nearL;',
-          '  if (t > 0.0 && t < 1.0 && side > 0.0) {',
-          '    bool ok;',
-          '    vec4 pr = nearBox(vec3(nearX - nearW, nearY, nearZ - nearW), vec3(nearX + nearW, nearY + nearT, nearZ + nearW), ok);',
-          '    float o = ok ? min(min(pr.z, uNearMe.z) - max(pr.x, uNearMe.x), min(pr.w, uNearMe.w) - max(pr.y, uNearMe.y)) : 1.0;',
-          '    nearS = 1.0 - (1.0 - max(0.15, min(1.0, (t * nearC.y - nearY - 0.1) / max(nearT, 0.01)))) * nearE((o + ' +
-            f(MAKE_WAY.margin) +
-            ') / ' +
-            f(MAKE_WAY.ramp) +
-            ') * nearE(side / ' +
-            f(MAKE_WAY.side) +
-            ') * nearE(t / 0.1) * nearE((1.0 - t) / 0.1);',
-          '  }',
-          '}',
-          'for (int i = 0; i < ' + NEAR_RECTS + '; i++) { if (i >= uNearRectN) break; vec4 r = uNearRects[i];',
-          '  float out_ = max(max(r.x - 0.6 - nearX, nearX - r.z - 0.6), max(r.y - 0.6 - nearZ, nearZ - r.w - 0.6));',
-          '  nearK = min(nearK, nearE(out_ / ' + f(MAKE_WAY.rect) + ')); }',
-          'transformed *= nearK < 0.02 ? 0.0 : nearS;',
-          'transformed.y -= (1.0 - nearK) * 2.2 * ' + f(BLOCK) + ';',
-          '#endif',
-        ].join('\n')
-      );
-  };
-  c.customProgramCacheKey = () => 'near';
-  return c;
-}
 // a custom asset's texture comes from the asset creator (the live canvas while it is being painted), not from the game files
 let customSource = null;
 export const setCustomSource = f => {
@@ -1118,6 +1057,89 @@ function warmPlains() {
 // trees' block models and their pictures, kept from place to place (most places share their trees with others)
 const treeModels = new Map(),
   treePictures = new Map();
+// a place's land worked out (its files, tree models and the workers' numbers), before any of it is drawn. Kept briefly, so a land
+// started early (prefetchLand: the pointer resting on a place in the menu) is ready, or nearly, when the place is picked
+const landPlans = new Map(),
+  landPlanKey = (sc, tint) => sc.tile + '|' + sc.name + '|' + tint;
+function landPlan(sc, tint) {
+  const key = landPlanKey(sc, tint),
+    p = landPlans.get(key);
+  if (p) {
+    landPlans.delete(key); // handed over once; asked again, the workers still keep it
+    return p;
+  }
+  return workOutLand(sc, tint, key);
+}
+export function prefetchLand(sc, tint) {
+  if (!sc?.tile || sc.water?.kind === 'sea') return;
+  const key = landPlanKey(sc, tint);
+  if (landPlans.has(key)) return;
+  landPlans.set(
+    key,
+    workOutLand(sc, tint, key).catch(() => null)
+  );
+  while (landPlans.size > 2) landPlans.delete(landPlans.keys().next().value);
+}
+async function workOutLand(sc, tint, key) {
+  const R = 80,
+    FIX = 45,
+    ground = !sc.bank && sc.site?.rim && BLOCKS[sc.site.rim]?.cube ? sc.site.rim : sc.ground,
+    parts = n => blockParts(n, tint),
+    known = n => !!BLOCKS[n],
+    paths = [...new Set([...(sc.forest || []).flatMap(f => f.prefabs.map(q => q[0])), ...(sc.trees || [])])],
+    modelOf = p => {
+      const k = p + '|' + tint;
+      if (!treeModels.has(k))
+        treeModels.set(
+          k,
+          game
+            .json(p)
+            .then(j => treeModel(j, { parts, turnOf, known }))
+            .catch(() => null)
+        );
+      return treeModels.get(k);
+    },
+    [models, { tile, files }] = await Promise.all([
+      Promise.all(paths.map(modelOf)).then(ms => new Map(paths.map((p, i) => [p, ms[i]]))),
+      landFiles(sc),
+    ]),
+    index = paths.filter(p => models.get(p)?.geo.attributes.position.count),
+    at = p => index.indexOf(p);
+  const data = await planLand({
+    key,
+    tile,
+    files,
+    patterns: (sc.forest || []).map(f => ({
+      json: typeof f.pattern === 'string' ? files[f.pattern] : f.pattern,
+      prefabs: f.prefabs.filter(q => at(q[0]) >= 0).map(q => ({ i: at(q[0]), w: q[1], reach: models.get(q[0]).reach })),
+    })),
+    opt: {
+      FIX,
+      coverR: R,
+      strip: STRIP,
+      period: STRIP ? STRIP_LEN : 0,
+      BL: 30,
+      levels: STRIP
+        ? [
+            // long bands down the lane, as long as the haze is deep and a lane more, so going round the lane changes nothing seen
+            // (laid 5 times; the page draws only the stretches the haze leaves in sight, see hideFar)
+            [1, 96, 1100],
+            [2, 192, 1100],
+            [4, 768, 1100],
+          ]
+        : LAND,
+      treeR: LAND_EDGE * 0.8,
+      ground,
+      under: sc.under,
+      site: sc.site,
+      fallback: {
+        count: sc.treeCount || 0,
+        prefabs: (sc.trees || []).filter(p => at(p) >= 0).map(p => ({ i: at(p), reach: models.get(p).reach })),
+      },
+    },
+  });
+  return { models, index, data };
+}
 async function buildWorld(sc, tint, renderer) {
   // An open plain that slides under moving animations in any direction for ever (ground and plants, repeating every P blocks), set
   // in the biome's own land: the game's terrain for that tile, worked out round a level spot and eased into the plain, out to the haze.
@@ -1167,62 +1189,9 @@ async function buildWorld(sc, tint, renderer) {
       took = {},
       mark = k => (took[k] = Math.round(performance.now() - t0)),
       parts = n => blockParts(n, tint),
-      known = n => !!BLOCKS[n],
-      paths = [...new Set([...(sc.forest || []).flatMap(f => f.prefabs.map(q => q[0])), ...(sc.trees || [])])],
-      modelOf = p => {
-        const k = p + '|' + tint;
-        if (!treeModels.has(k))
-          treeModels.set(
-            k,
-            game
-              .json(p)
-              .then(j => treeModel(j, { parts, turnOf, known }))
-              .catch(() => null)
-          );
-        return treeModels.get(k);
-      },
-      [models, { tile, files }] = await Promise.all([
-        Promise.all(paths.map(modelOf)).then(ms => new Map(paths.map((p, i) => [p, ms[i]]))),
-        landFiles(sc),
-      ]),
-      index = paths.filter(p => models.get(p)?.geo.attributes.position.count),
-      at = p => index.indexOf(p);
-    mark('files');
-    const data = await planLand({
-      key: sc.tile + '|' + sc.name + '|' + tint,
-      tile,
-      files,
-      patterns: (sc.forest || []).map(f => ({
-        json: typeof f.pattern === 'string' ? files[f.pattern] : f.pattern,
-        prefabs: f.prefabs.filter(q => at(q[0]) >= 0).map(q => ({ i: at(q[0]), w: q[1], reach: models.get(q[0]).reach })),
-      })),
-      opt: {
-        FIX,
-        coverR: R,
-        strip: STRIP,
-        period: STRIP ? STRIP_LEN : 0,
-        BL: 30,
-        levels: STRIP
-          ? [
-              // long bands down the lane, as long as the haze is deep and a lane more, so going round the lane changes nothing seen
-              // (laid 5 times; the page draws only the stretches the haze leaves in sight, see hideFar)
-              [1, 96, 1100],
-              [2, 192, 1100],
-              [4, 768, 1100],
-            ]
-          : LAND,
-        treeR: LAND_EDGE * 0.8,
-        ground,
-        under: sc.under,
-        site: sc.site,
-        fallback: {
-          count: sc.treeCount || 0,
-          prefabs: (sc.trees || []).filter(p => at(p) >= 0).map(p => ({ i: at(p), reach: models.get(p).reach })),
-        },
-      },
-    });
+      { models, index, data } = await landPlan(sc, tint);
     mark('worker');
-    const g = await landMeshes(data, { parts, water: waterParts, lava: lavaParts });
+    const g = await landMeshes(data, { parts, water: waterParts, lava: lavaParts, renderer });
     mark('mesh');
     const near = index.map(() => []),
       far = index.map(() => []),
@@ -1266,12 +1235,15 @@ async function buildWorld(sc, tint, renderer) {
         if (STRIP) inLane(im, near[k], md.reach);
         else near[k].forEach((m, i) => im.setMatrixAt(i, m));
         im.frustumCulled = false;
+        warmUp(renderer, im);
         g.add(im);
       }
       if (far[k].length && renderer) {
         if (!treePictures.has(pk)) treePictures.set(pk, picture(renderer, md));
         const bb = billboards(treePictures.get(pk), far[k]);
-        g.add(STRIP ? inLane(bb, far[k], md.reach) : bb);
+        if (STRIP) inLane(bb, far[k], md.reach);
+        warmUp(renderer, bb);
+        g.add(bb);
       }
     }
     mark('trees');
@@ -1299,6 +1271,7 @@ async function buildWorld(sc, tint, renderer) {
       const im = new THREE.InstancedMesh(p.geo, mat, ms.length);
       STRIP ? inLane(im, ms, 1) : ms.forEach((m, i) => im.setMatrixAt(i, m));
       im.frustumCulled = false;
+      warmUp(renderer, im);
       g.add(im);
     }
     mark('plants');
@@ -3123,12 +3096,17 @@ export function stage(canvas, Controls) {
     return c;
   }; /* a new block grows from its foot with a little overshoot; an old one shrinks smoothly away */
   // skip: a part left out (a world's land, which runs on the land's clock)
+  const waveCopies = new WeakMap();
   const dress = (root, inside, lc = false, skip = null) => {
+    // the copies are kept with their material from change to change (their shaders ready); returned: the ones made new this time.
+    // A strip land copy gets its own copy of the material, holding its place down the lane
     const copies = new Map(),
-      // a strip land copy gets its own copy of the material, holding its place down the lane
       copy = (m, dz) => {
-        const k = dz ? m.uuid + dz : m;
-        return copies.has(k) ? copies.get(k) : copies.set(k, waveMat(m, inside, lc, dz)).get(k);
+        const k = (inside ? 'in' : 'out') + (lc ? 'lc' : '') + dz;
+        let by = waveCopies.get(m);
+        if (!by) waveCopies.set(m, (by = new Map()));
+        if (!by.has(k)) copies.set(m.uuid + k, by.set(k, waveMat(m, inside, lc, dz)).get(k));
+        return by.get(k);
       },
       walk = o => {
         if (!o || o === skip) return;
@@ -3174,6 +3152,23 @@ export function stage(canvas, Controls) {
       disposeTree(w.old);
     }
     grid.material.uniforms.revMode.value = 0;
+    readyToLeave();
+  }
+  // once a place is up and still, the wave's copies it will need when it is left are made and their shaders built while the page is
+  // idle, so leaving it builds none
+  function readyToLeave() {
+    const w = world,
+      go = () => {
+        if (wave || w !== world || !w) return;
+        const land = w.userData.landGroup,
+          made = [
+            [w, dress(w, false, false, land)],
+            [land, dress(land, false, true)],
+          ];
+        for (const [r, m] of made) if (r && m.size) renderer.compile(r, cam, scene);
+        for (const [r] of made) undress(r);
+      };
+    typeof requestIdleCallback === 'function' ? requestIdleCallback(go, { timeout: 3000 }) : setTimeout(go, 500);
   }
   const WAVE_ALL = WAVE_SPREAD + LAND_EXTRA + 2 * WAVE_LAG + WAVE_POP;
   function waveStep(now) {
@@ -3251,7 +3246,9 @@ export function stage(canvas, Controls) {
       REV.t.value = 0;
       REV.lt.value = 0;
       REV.r.value = 0;
-      renderer.compile(scene, cam); /* the copies' shaders are built now, so the wave doesn't stutter as it starts */
+      for (const [r, made] of wave.dressed)
+        if (r && made.size)
+          renderer.compile(r, cam, scene); /* new copies' shaders are built now, so the wave doesn't stutter as it starts */
     };
     if (!bd) return startWave();
     const top = new THREE.Color(bd.top),
@@ -3287,10 +3284,12 @@ export function stage(canvas, Controls) {
           built.add(g);
           built.userData.landGroup = g;
           if (now) {
-            wave.dressed.push([g, dress(g, true, true)]);
-            renderer.compile(scene, cam);
+            const made = dress(g, true, true);
+            wave.dressed.push([g, made]);
+            if (made.size) renderer.compile(g, cam, scene);
           }
         } else if (g) disposeTree(g);
+        if (g && !now && world === built) readyToLeave();
         // a land ready before the wave reaches it (about 0.7 s out) rides the same wave; a later one starts its own from now
         if (now && wave.landAt == null) wave.landAt = Math.max(wave.at ?? performance.now(), performance.now() - 700);
       });
