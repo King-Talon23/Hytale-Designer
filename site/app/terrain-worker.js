@@ -274,11 +274,11 @@ function build({ tile, files: texts, patterns, opt }) {
   // river and shore scenes carve their water right into the strip's lane, with periods matching the lane width (2 * FIX) and length (640)
   const TAU = Math.PI * 2,
     bend = x => Math.sin((TAU * x) / (2 * FIX)),
-    half64 = v => (((((v % 64) + 64) % 64) + 32) % 64) - 32,
+    bendZ = z => Math.sin((TAU * z * 5) / (PER || 640)),
     half128 = v => (((((v % 128) + 128) % 128) + 64) % 128) - 64,
     wet =
       strip && water?.kind === 'river'
-        ? (x, z) => Math.abs(half64(z + 17 - 4 * bend(x))) < 4.5
+        ? (x, z) => Math.abs(x - 12 - 4 * bendZ(z)) < 5
         : strip && water?.kind === 'shore'
           ? (x, z) => Math.abs(half128(z + 40 - 3 * bend(x))) < 26
           : null,

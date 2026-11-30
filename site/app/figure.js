@@ -1921,7 +1921,8 @@ export function stage(canvas, Controls) {
     if (scene.fog) for (const w of [world, wave?.old]) if (w?.userData.strip) hideFar(w, cam, scene.fog.far);
     {
       const d = cam.position.distanceTo(ctl.target),
-        n = Math.min(40, Math.max(1, d / 30), strip.nearCap());
+        // scale near plane with camera distance (no 40 cap) so clothing layers never Z-fight when zoomed far out
+        n = Math.min(Math.max(1, d / 10), strip.nearCap());
       if (Math.abs(n - cam.near) > 0.05) {
         cam.near = n;
         cam.updateProjectionMatrix();
