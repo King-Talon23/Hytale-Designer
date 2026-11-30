@@ -136,14 +136,14 @@ export function createAnimations(app) {
   // the speed each move plays at in game (Server/Models/Human/Player.json, AnimationSets); everything else plays at 1
   const GAME_SPEED = {
     'Default/Idle': 0.3,
-    'Default/Run': 0.6,
-    'Default/Run_Backward': 0.6,
-    'Default/Sprint': 0.6,
+    'Default/Run': 0.9,
+    'Default/Run_Backward': 0.9,
+    'Default/Sprint': 1.1,
     'Default/Crouch': 0.5,
     'Default/Crouch_Walk': 0.8,
     'Default/Crouch_Walk_Backward': 0.8,
-    'Default/Walk': 0.6,
-    'Default/Walk_Backward': 0.6,
+    'Default/Walk': 1,
+    'Default/Walk_Backward': 1,
     'Default/Jump': 0.8,
     'Default/Jump_Far': 0.8,
     'Default/Jump_Far2': 0.8,
@@ -258,11 +258,8 @@ export function createAnimations(app) {
           if (playing.group === g && playing.name === n) playAnim('Default', 'Idle', 0.5);
         }, ms);
       }
-      // walking, running, sprinting and crouching move the ground at the game's own speeds (motionOf), whatever rate the body plays at;
-      // the other moves' speeds were judged with their playback rate in, so they keep it
-      const own = g === 'Default' && /^(Run|Sprint|Walk|Crouch_Walk)/.test(n),
-        rate = own ? 1 : (GAME_SPEED[g + '/' + n] ?? 1);
-      app.st.anim.setMove(fig.motionOf(g, n)?.map(v => v * rate) || null);
+      // motionOf() already gives the exact in-game ground speed (blocks/s * 64), independent of animation playback rate
+      app.st.anim.setMove(fig.motionOf(g, n));
       app.st.anim.playing = true;
       drawEmotes();
     } catch (e) {
