@@ -53,21 +53,6 @@ const FRAG = [
   '  #include <colorspace_fragment>',
   '}',
 ].join('\n');
-// frameless full-strip doorway for cross-biome end portals: pure view into the next biome, no ring/frame/warp
-const FRAG_END = [
-  'uniform sampler2D map;',
-  'uniform vec2 size; uniform float open;',
-  'varying vec2 vUv; varying float vFacing;',
-  'void main() {',
-  '  float face = smoothstep(0.08, 0.28, vFacing);',
-  '  float edge = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x) * smoothstep(1.0, 0.94, vUv.y);',
-  '  float a = open * face * edge;',
-  '  if (a < 0.01) discard;',
-  '  vec3 c = texture2D(map, gl_FragCoord.xy / size).rgb;',
-  '  gl_FragColor = vec4(c, a);',
-  '  #include <colorspace_fragment>',
-  '}',
-].join('\n');
 
 const backOut = k => 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2; // eases in with a little overshoot
 
@@ -76,16 +61,11 @@ const backOut = k => 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2; // eases in wi
 export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 640, endLength = 150, sky, who, art, portals }) {
   const OPEN_D = 10 * BLOCK,
     CLOSE_D = 14 * BLOCK,
-    END_OPEN_D = 26 * BLOCK,
-    END_CLOSE_D = 32 * BLOCK,
-    PREFETCH_D = 42 * BLOCK,
-    DROP_D = 36 * BLOCK,
+    PREFETCH_D = 32 * BLOCK,
+    DROP_D = 26 * BLOCK,
     PW = 28 * BLOCK,
     PH = 20 * BLOCK,
     MID = PH * 0.3,
-    EW = width * BLOCK,
-    EH = 60 * BLOCK,
-    EMID = EH * 0.45,
     AX = ['x', 'z'];
   const P = [0, 0]; // the character's place on the lane: across (x) and along (z), in scene units
   let world = null,
@@ -134,25 +114,13 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
       vertexShader: VERT,
       fragmentShader: FRAG,
     });
-  const endShader = map =>
-    new THREE.ShaderMaterial({
-      uniforms: { map: { value: map }, size: { value: size }, open: { value: 0 } },
-      transparent: true,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      vertexShader: VERT,
-      fragmentShader: FRAG_END,
-    });
-  const geo = new THREE.PlaneGeometry(PW, PH),
-    endGeo = new THREE.PlaneGeometry(EW, EH);
+  const geo = new THREE.PlaneGeometry(PW, PH);
   // one portal of a pair: axis i (0: the lane's left (s -1) and right (s 1) edges; 1: its back and front ends). Through the one at
-  // side s is the land moved s lane-widths (or lane-lengths) over. Side bubbles follow the character; end portals span the full strip.
+  // side s is the land moved s lane-widths (or lane-lengths) over. Its bubble stands where the character is along the edge.
   const portal = (i, s, cross) => {
     const rt = new THREE.WebGLRenderTarget(4, 4, { samples: 4 }),
-      w = cross ? EW : PW,
-      h = cross ? EH : PH,
-      mat = cross ? endShader(rt.texture) : shader(rt.texture),
-      mesh = new THREE.Mesh(cross ? endGeo : geo, mat);
+      mat = shader(rt.texture),
+      mesh = new THREE.Mesh(geo, mat);
     const place = m => {
       m.rotation.y = i ? 0 : Math.PI / 2; // facing across its edge
       m.visible = false;
@@ -164,7 +132,7 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
     // the doorway seen again through itself (side portals only)
     const rt2 = cross ? null : new THREE.WebGLRenderTarget(4, 4, { samples: 4 }),
       nest = cross ? [] : [rt2, rt].map(r => place(new THREE.Mesh(geo, shader(r.texture))));
-    return { i, s, w, h, rt, rt2, mat, mesh, nest, want: false, o: 0, shownR: 0 };
+    return { i, s, w: PW, h: PH, rt, rt2, mat, mesh, nest, want: false, o: 0, shownR: 0 };
   };
   // each axis: 0 = left/right looping side portals; 1 = front/back cross-biome end portals (when portals nav is provided)
   const LEN = length * BLOCK;
@@ -315,30 +283,22 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
             else if (p.o <= 0 && charDist > DROP_D) portals.drop(p.s);
           }
           const tgt = a.cross ? portals.get(p.s) : null;
-          const canOpen = !a.cross || !!tgt?.ready;
-          const openD = a.cross ? END_OPEN_D : OPEN_D,
-            closeD = a.cross ? END_CLOSE_D : CLOSE_D;
-          if (canOpen && charDist < openD) p.want = true;
-          else if (!canOpen || charDist > closeD) p.want = false;
+          const canOpen = !a.cross || !!tgt;
+          if (canOpen && charDist < OPEN_D) p.want = true;
+          else if (!canOpen || charDist > CLOSE_D) p.want = false;
           p.o = Math.max(0, Math.min(1, p.o + (p.want ? dt / 0.75 : -dt / 0.4)));
+          const k = Math.max(0, (p.o - 0.15) / 0.85),
+            open = p.o <= 0 ? 0 : p.o < 0.15 ? 0.05 + 0.04 * Math.sin(t * 55) : backOut(k);
+          p.shownR = 0.62 * open;
           const u = p.mat.uniforms;
-          if (a.cross) {
-            const frontSide = p.s * (ca - p.s * a.half) < 0;
-            u.open.value = frontSide ? p.o * p.o * (3 - 2 * p.o) : 0;
-            p.mesh.visible = p.o > 0 && frontSide;
-            p.mesh.position.set(-P[0], EMID, p.s * a.half - P[1]);
-          } else {
-            const k = Math.max(0, (p.o - 0.15) / 0.85),
-              open = p.o <= 0 ? 0 : p.o < 0.15 ? 0.05 + 0.04 * Math.sin(t * 55) : backOut(k);
-            p.shownR = 0.62 * open;
-            u.open.value = open;
-            u.swirlA.value = p.o > 0 ? 1 - Math.min(1, Math.max(0, (p.o - 0.35) / 0.55)) : 0;
-            u.time.value = t;
-            p.mesh.visible = p.o > 0;
-            p.mesh.position.set(0, MID, 0);
-            p.mesh.position[AX[i]] = p.s * a.half - P[i];
-            for (const m of p.nest) for (const key of ['open', 'swirlA', 'time']) m.material.uniforms[key].value = u[key].value;
-          }
+          u.open.value = open;
+          // while a neighbor biome is still loading, hold the blue swirl until it is ready
+          u.swirlA.value = a.cross && !tgt?.ready ? 1 : p.o > 0 ? 1 - Math.min(1, Math.max(0, (p.o - 0.35) / 0.55)) : 0;
+          u.time.value = t;
+          p.mesh.visible = p.o > 0;
+          p.mesh.position.set(0, MID, 0);
+          p.mesh.position[AX[i]] = p.s * a.half - P[i];
+          for (const m of p.nest) for (const key of ['open', 'swirlA', 'time']) m.material.uniforms[key].value = u[key].value;
           if (p.o > 0) camGap = Math.min(camGap, a.half - p.s * ca);
         }
       }
