@@ -285,6 +285,7 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
           else if (!charPast && a.through === s) a.through = 0;
           if (a.behind === s) {
             if (!past) a.behind = 0;
+            else if (charPast && across(s)) a.behind = 0;
           } else if (a.behind === 0 && past && a.through === s) {
             if (across(s)) a.through = 0;
           } else if (a.behind === 0 && past) {
@@ -292,26 +293,30 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
               y = lastY + (cam.position.y - lastY) * f,
               u = a.lastU + (c[1 - i] - a.lastU) * f,
               p = side(s);
-            const hit = a.cross ? p.o > 0.3 && Math.abs(u + P[0]) < EW * 0.5 : p.o > 0.6 && inBubble(y, u, p.shownR);
+            // only cross when the character is actually near an open portal — never when a zoomed-out camera swings past an edge
+            const charNear = a.half - s * P[i] < (a.cross ? 8 * BLOCK : OPEN_D);
+            const hit = charNear && (a.cross ? p.o > 0.3 && Math.abs(u + P[0]) < EW * 0.5 : p.o > 0.6 && inBubble(y, u, p.shownR));
             if (!wasPast && !hit) a.behind = s;
-            else across(s);
+            else if (hit) across(s);
+            else a.behind = s;
           }
         }
         ca = P[i] + c[i];
         a.last = ca;
         a.lastU = c[1 - i];
         for (const p of a.pair) {
-          const near = Math.min(a.half - p.s * ca, a.half - p.s * P[i]);
+          // open/prefetch based on the character's distance to the edge (never a zoomed-out camera orbiting far from the character)
+          const charDist = a.half - p.s * P[i];
           if (a.cross) {
-            if (near < PREFETCH_D) portals.prefetch(p.s);
-            else if (p.o <= 0 && near > DROP_D) portals.drop(p.s);
+            if (charDist < PREFETCH_D) portals.prefetch(p.s);
+            else if (p.o <= 0 && charDist > DROP_D) portals.drop(p.s);
           }
           const tgt = a.cross ? portals.get(p.s) : null;
           const canOpen = !a.cross || !!tgt?.ready;
           const openD = a.cross ? END_OPEN_D : OPEN_D,
             closeD = a.cross ? END_CLOSE_D : CLOSE_D;
-          if (canOpen && (near < openD || a.behind === p.s)) p.want = true;
-          else if (!canOpen || near > closeD) p.want = false;
+          if (canOpen && charDist < openD) p.want = true;
+          else if (!canOpen || charDist > closeD) p.want = false;
           p.o = Math.max(0, Math.min(1, p.o + (p.want ? dt / 0.75 : -dt / 0.4)));
           const u = p.mat.uniforms;
           if (a.cross) {
