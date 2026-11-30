@@ -18,10 +18,11 @@ import {
   LIFT,
   warmUp,
   nearPlant,
+  ditherMat,
   NEAR_RECTS,
   MAKE_WAY,
 } from './terrain.js';
-import { createStrip } from './portal.js';
+import { createStrip, makeSkyFog as buildSkyFog } from './portal.js';
 // the strip's lane length in blocks: walking past its end carries on at its start, and the land repeats along it every this
 // many blocks: nearly the haze's depth, so no stretch of land is seen twice at once
 const STRIP_LEN = 640;
@@ -1153,6 +1154,16 @@ async function buildWorld(sc, tint, renderer) {
         uNearRects: { value: Array.from({ length: NEAR_RECTS }, () => new THREE.Vector4()) },
         uNearRectN: { value: 0 },
       };
+  // z-dither clip uniforms for seamless biome-to-biome borders along the strip (updated by strip.step)
+  const clipU = SEA
+    ? null
+    : {
+        min: { value: -1e9 },
+        max: { value: 1e9 },
+        off: { value: 0 },
+        seed: { value: 0 },
+        band: { value: 24 * BLOCK },
+      };
   // the trees of a share of the land (near or far, see makeLand): block models near, pictures of them further out
   const addTrees = async (T, g, models, index) => {
     const near = index.map(() => []),
@@ -1177,6 +1188,7 @@ async function buildWorld(sc, tint, renderer) {
           const bb = md.geo.boundingBox;
           mats = Array.isArray(mats) ? mats.map(m => nearPlant(m, nearU, bb)) : nearPlant(mats, nearU, bb);
         }
+        if (clipU) mats = Array.isArray(mats) ? mats.map(m => ditherMat(m, clipU)) : ditherMat(mats, clipU);
         const im = new THREE.InstancedMesh(md.geo, mats, near[k].length);
         inLane(im, near[k], md.reach);
         im.frustumCulled = false;
@@ -1186,6 +1198,7 @@ async function buildWorld(sc, tint, renderer) {
       if (far[k].length && renderer) {
         if (!treePictures.has(pk)) treePictures.set(pk, picture(renderer, md));
         const bb = billboards(treePictures.get(pk), far[k]);
+        if (clipU) bb.material = ditherMat(bb.material, clipU);
         inLane(bb, far[k], md.reach);
         warmUp(renderer, bb);
         g.add(bb);
@@ -1201,9 +1214,10 @@ async function buildWorld(sc, tint, renderer) {
       parts = n => blockParts(n, tint),
       { models, index, data } = await landPlan(sc, tint);
     mark('worker');
-    const g = await landMeshes(data, { parts, water: waterParts, lava: lavaParts, renderer });
+    const g = await landMeshes(data, { parts, water: waterParts, lava: lavaParts, renderer, clipU });
     mark('mesh');
     g.userData.near = nearU;
+    g.userData.clip = clipU;
     await addTrees(data.trees, g, models, index);
     mark('trees');
     // plants on the land near the plain: the game's covers (see makeCovers in worldgen.js)
@@ -1225,8 +1239,9 @@ async function buildWorld(sc, tint, renderer) {
       const p = (await parts(name).catch(() => null))?.[0];
       if (!p) continue;
       if (nearU && !p.geo.boundingBox) p.geo.computeBoundingBox();
-      const bb = nearU ? p.geo.boundingBox : null,
-        mat = nearU ? (Array.isArray(p.mat) ? p.mat.map(m => nearPlant(m, nearU, bb)) : nearPlant(p.mat, nearU, bb)) : p.mat;
+      const bb = nearU ? p.geo.boundingBox : null;
+      let mat = nearU ? (Array.isArray(p.mat) ? p.mat.map(m => nearPlant(m, nearU, bb)) : nearPlant(p.mat, nearU, bb)) : p.mat;
+      if (clipU) mat = Array.isArray(mat) ? mat.map(m => ditherMat(m, clipU)) : ditherMat(mat, clipU);
       const im = new THREE.InstancedMesh(p.geo, mat, ms.length);
       inLane(im, ms, 1);
       im.frustumCulled = false;
@@ -1304,6 +1319,7 @@ async function buildWorld(sc, tint, renderer) {
     });
   }
   root.userData.landReady = landReady;
+  root.userData.clip = clipU;
   root.userData.strip = !SEA;
   // the fall: the land goes and only a shaft is left, walled with the zone's own blocks: a row of its ground block at the top
   // (the rim the character drops in from) and its under-ground block all the way down, dark at the very bottom
@@ -1559,25 +1575,8 @@ export function stage(canvas, Controls) {
     curKey = null,
     portalNav = null;
   const portalSlots = { '-1': null, 1: null };
-  const makeSkyFog = bd => {
-    const top = new THREE.Color(bd.top),
-      hor = new THREE.Color(bd.fog),
-      R = LAND_EDGE * BLOCK * 1.2,
-      g = new THREE.SphereGeometry(R, 48, 24),
-      p = g.attributes.position,
-      cols = [];
-    for (let i = 0; i < p.count; i++) {
-      const c = hor.clone().lerp(top, Math.pow(Math.max(0, p.getY(i) / R), 0.5));
-      cols.push(c.r, c.g, c.b);
-    }
-    g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
-    const s = new THREE.Mesh(
-      g,
-      new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, transparent: true })
-    );
-    s.renderOrder = -2;
-    return { sky: s, fog: new THREE.Fog(hor, LAND_EDGE * BLOCK * 0.22, LAND_EDGE * BLOCK * 0.96) };
-  };
+  const makeSkyFog = bd => buildSkyFog(bd, LAND_EDGE * BLOCK * 1.2, LAND_EDGE * BLOCK * 0.22, LAND_EDGE * BLOCK * 0.96);
+  let curFogColor = null;
   const dropSlot = dir => {
     const sl = portalSlots[dir];
     if (!sl) return;
@@ -1596,13 +1595,14 @@ export function stage(canvas, Controls) {
   const clearPortalSlots = () => {
     dropSlot(-1);
     dropSlot(1);
+    if (scene.fog && curFogColor) scene.fog.color.copy(curFogColor);
   };
   const portals = {
     prefetch(dir) {
       if (portalSlots[dir] || !curKey || !portalNav) return;
       const p = portalNav.next(curKey, dir);
       if (!p) return;
-      const sl = { key: null, ready: false, dead: false, world: null, sky: null, fog: null };
+      const sl = { key: null, ready: false, dead: false, world: null, sky: null, fog: null, fogColor: null };
       portalSlots[dir] = sl;
       Promise.resolve(p)
         .then(async sp => {
@@ -1622,6 +1622,7 @@ export function stage(canvas, Controls) {
           sl.world = built;
           sl.sky = sf.sky;
           sl.fog = sf.fog;
+          sl.fogColor = sf.fogColor;
           sl.ready = true;
         })
         .catch(() => {
@@ -1631,6 +1632,8 @@ export function stage(canvas, Controls) {
     get: dir => portalSlots[dir],
     drop: dir => dropSlot(dir),
     cull: (w, far) => hideFar(w, cam, far),
+    inWave: () => !!wave,
+    fogColor: () => curFogColor,
     syncNear(fromW, toW) {
       const a = fromW?.userData.landGroup?.userData.near,
         b = toW?.userData.landGroup?.userData.near;
@@ -1647,18 +1650,22 @@ export function stage(canvas, Controls) {
       const tgt = portalSlots[dir];
       if (!tgt?.ready) return null;
       waveEnd();
-      const prev = world && sky && curKey ? { key: curKey, ready: true, dead: false, world, sky, fog: scene.fog } : null;
-      if (world) scene.remove(world);
-      if (sky) scene.remove(sky);
+      const prev =
+        world && sky && curKey
+          ? { key: curKey, ready: true, dead: false, world, sky, fog: scene.fog, fogColor: curFogColor?.clone() }
+          : null;
       dropSlot(-dir);
       portalSlots[-dir] = prev;
       portalSlots[dir] = null;
       curKey = tgt.key;
       world = tgt.world;
       sky = tgt.sky;
+      curFogColor = tgt.fogColor?.clone() || tgt.fog.color.clone();
       scene.fog = tgt.fog;
-      scene.add(sky);
-      scene.add(world);
+      if (!sky.parent) scene.add(sky);
+      sky.renderOrder = -2;
+      sky.material.opacity = 1;
+      if (!world.parent) scene.add(world);
       world.userData.avoid = pendingRects;
       world.userData.clear = clearAt;
       groundRects();
@@ -3258,6 +3265,7 @@ export function stage(canvas, Controls) {
     }
     const sf = makeSkyFog(bd);
     sky = sf.sky;
+    curFogColor = sf.fogColor;
     scene.add(sky);
     if (built) {
       world = built;

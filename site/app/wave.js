@@ -10,7 +10,7 @@ export const WAVE_LAG = 0.12; // the new block starts this much after the old on
 // lc: the land's own clock (REV.lt), which starts when the new land is ready, so a land still being worked out never holds up the plain
 export const waveMat = (m, inside, lc, dz, REV) => {
   const c = m.clone(),
-    own = m.userData.billboard || m.userData.nearPlant ? m.onBeforeCompile : null;
+    own = 'ownCompile' in m.userData ? m.userData.ownCompile : m.userData.billboard || m.userData.nearPlant ? m.onBeforeCompile : null;
   c.defines = { ...(c.defines || {}), [inside ? 'WAVE_IN' : 'WAVE_OUT']: '', ...(lc ? { WAVE_LC: '' } : {}) };
   c.onBeforeCompile = (sh, r) => {
     own?.call(m, sh, r);

@@ -6,6 +6,25 @@
 // behind that portal, and through its back it sees the land beyond the other edge, as a real doorway would show.
 import * as THREE from '../vendor/three.module.min.js';
 
+export function makeSkyFog(bd, radius, fogNear, fogFar) {
+  const top = new THREE.Color(bd.top),
+    hor = new THREE.Color(bd.fog),
+    g = new THREE.SphereGeometry(radius, 48, 24),
+    p = g.attributes.position,
+    cols = [];
+  for (let i = 0; i < p.count; i++) {
+    const c = hor.clone().lerp(top, Math.pow(Math.max(0, p.getY(i) / radius), 0.5));
+    cols.push(c.r, c.g, c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  const s = new THREE.Mesh(
+    g,
+    new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false, transparent: true })
+  );
+  s.renderOrder = -2;
+  return { sky: s, fog: new THREE.Fog(hor, fogNear, fogFar), fogColor: hor.clone() };
+}
+
 const VERT = [
   'varying vec2 vUv; varying float vFacing;',
   'void main() {',
@@ -61,8 +80,6 @@ const backOut = k => 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2; // eases in wi
 export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 640, endLength = 150, sky, who, art, portals }) {
   const OPEN_D = 10 * BLOCK,
     CLOSE_D = 14 * BLOCK,
-    PREFETCH_D = 32 * BLOCK,
-    DROP_D = 26 * BLOCK,
     PW = 28 * BLOCK,
     PH = 20 * BLOCK,
     MID = PH * 0.3,
@@ -134,24 +151,22 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
       nest = cross ? [] : [rt2, rt].map(r => place(new THREE.Mesh(geo, shader(r.texture))));
     return { i, s, w: PW, h: PH, rt, rt2, mat, mesh, nest, want: false, o: 0, shownR: 0 };
   };
-  // each axis: 0 = left/right looping side portals; 1 = front/back cross-biome end portals (when portals nav is provided)
-  const LEN = length * BLOCK;
-  const axisDefs = portals
-    ? [
-        { w: width, i: 0, cross: false },
-        { w: endLength, i: 1, cross: true },
-      ]
-    : [{ w: width, i: 0, cross: false }];
-  const axes = axisDefs.map(({ w, i, cross }) => ({
+  // only left/right edges use looping side portals; front/back biome transitions use seamless terrain dithering along z
+  const LEN = length * BLOCK,
+    END_HALF = (endLength / 2) * BLOCK,
+    END_SPAN = endLength * BLOCK,
+    END_PREFETCH = 55 * BLOCK,
+    END_BAND = 24 * BLOCK;
+  let seedZ = 0;
+  const axes = [{ w: width, i: 0 }].map(({ w, i }) => ({
     i,
-    cross,
     half: (w / 2) * BLOCK,
     span: w * BLOCK,
     behind: 0,
     through: 0,
     last: 0,
     lastU: 0,
-    pair: [-1, 1].map(s => portal(i, s, cross)),
+    pair: [-1, 1].map(s => portal(i, s, false)),
   }));
   const all = axes.flatMap(a => a.pair);
   // the part of the screen a portal covers, in pixels of the drawing buffer (null when off screen), so its view is drawn only there
@@ -194,10 +209,58 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
   const inBubble = (y, u, r) => Math.hypot(u / (PW / 2), (y - MID) / (PH / 2)) < r * 0.95;
   const camAt = () => [cam.position.x, cam.position.z]; // the camera, relative to the character
 
+  const setClip = (w, min, max, off, seed, band) => {
+    const c = w?.userData.clip;
+    if (!c) return;
+    c.min.value = min;
+    c.max.value = max;
+    c.off.value = off;
+    c.seed.value = seed;
+    c.band.value = band;
+  };
+  const sm = v => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
+  const blendBiomes = () => {
+    if (!portals) return;
+    const prev = portals.get(-1)?.ready ? portals.get(-1) : null,
+      next = portals.get(1)?.ready ? portals.get(1) : null,
+      hide = !world || !!world.userData.isFalling?.() || !!portals.inWave?.();
+    if (world) setClip(world, prev && !hide ? -END_HALF : -1e9, next && !hide ? END_HALF : 1e9, 0, seedZ, END_BAND);
+    const fNext = !hide && next ? sm((P[1] - (END_HALF - END_BAND * 0.5)) / END_BAND) : 0,
+      fPrev = !hide && prev ? sm((-P[1] - (END_HALF - END_BAND * 0.5)) / END_BAND) : 0;
+    for (const [dir, sl, f] of [
+      [-1, prev, fPrev],
+      [1, next, fNext],
+    ]) {
+      if (!sl) continue;
+      if (hide) {
+        if (sl.world.parent) scene.remove(sl.world);
+        if (sl.sky.parent) scene.remove(sl.sky);
+        continue;
+      }
+      if (!sl.world.parent) scene.add(sl.world);
+      sl.world.position.set(-P[0], 0, -P[1] + dir * END_SPAN);
+      sl.world.updateMatrixWorld();
+      portals.syncNear?.(world, sl.world);
+      if (scene.fog) portals.cull?.(sl.world, scene.fog.far);
+      setClip(sl.world, dir === 1 ? END_HALF : -1e9, dir === -1 ? -END_HALF : 1e9, dir * END_SPAN, seedZ, END_BAND);
+      if (f > 0.002) {
+        if (!sl.sky.parent) scene.add(sl.sky);
+        sl.sky.renderOrder = -1;
+        sl.sky.material.opacity = f;
+      } else if (sl.sky.parent) scene.remove(sl.sky);
+    }
+    const baseFog = portals.fogColor?.();
+    if (!hide && scene.fog && baseFog) {
+      scene.fog.color.copy(baseFog);
+      if (fNext > 0 && next?.fogColor) scene.fog.color.lerp(next.fogColor, fNext);
+      else if (fPrev > 0 && prev?.fogColor) scene.fog.color.lerp(prev.fogColor, fPrev);
+    }
+  };
   return {
     attach(w) {
       world = w;
       P[0] = P[1] = 0;
+      seedZ = 0;
       camGap = Infinity;
       const c = camAt();
       for (const a of axes) Object.assign(a, { behind: 0, through: 0, last: c[a.i], lastU: c[1 - a.i] });
@@ -207,34 +270,48 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
         for (const m of p.nest) m.visible = false;
       }
       lastY = cam.position.y;
-      if (world) world.position.set(0, 0, 0);
+      if (world) {
+        world.position.set(0, 0, 0);
+        setClip(world, -1e9, 1e9, 0, 0, END_BAND);
+      }
     },
     step(dt, vx, vz) {
       t += dt;
       if (!world || world.userData.isFalling?.()) {
         camGap = Infinity;
         for (const p of all) p.mesh.visible = false;
+        blendBiomes();
         return;
       }
       P[0] += vx * dt;
       P[1] += vz * dt;
-      // along the lane: when cross-biome end portals are inactive, wrap seamlessly every LEN blocks
-      if (!portals && Math.abs(P[1]) > LEN / 2) P[1] -= Math.sign(P[1]) * LEN;
+      // along the lane (z): seamlessly dither into the next/previous biome in the same zone (no end portals!)
+      if (portals) {
+        if (END_HALF - P[1] < END_PREFETCH) portals.prefetch(1);
+        if (END_HALF + P[1] < END_PREFETCH) portals.prefetch(-1);
+        if (P[1] > END_HALF && portals.get(1)?.ready) {
+          const nw = portals.cross(1);
+          if (nw) {
+            world = nw;
+            P[1] -= END_SPAN;
+            seedZ += endLength;
+          }
+        } else if (P[1] < -END_HALF && portals.get(-1)?.ready) {
+          const nw = portals.cross(-1);
+          if (nw) {
+            world = nw;
+            P[1] += END_SPAN;
+            seedZ -= endLength;
+          }
+        } else if (Math.abs(P[1]) > LEN / 2) P[1] -= Math.sign(P[1]) * LEN;
+      } else if (Math.abs(P[1]) > LEN / 2) P[1] -= Math.sign(P[1]) * LEN;
       const c = camAt();
       camGap = Infinity;
       for (const a of axes) {
         const i = a.i,
           was = a.last,
           side = s => a.pair[s < 0 ? 0 : 1];
-        // going across at edge s: move a lane over; for cross-biome end portals, swap in the neighbor biome
         const across = s => {
-          if (a.cross) {
-            const tgt = portals.get(s);
-            if (!tgt?.ready) return false;
-            const nextWorld = portals.cross(s);
-            if (!nextWorld) return false;
-            world = nextWorld;
-          }
           P[i] -= s * a.span;
           const from = side(s),
             to = side(-s);
@@ -243,57 +320,42 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
           return true;
         };
         let ca = P[i] + c[i];
-        // cross-biome end portals: ONLY swap when the character itself crosses the threshold (never from camera orbiting!)
-        if (a.cross) {
-          for (const s of [-1, 1]) {
-            if (s * P[i] > a.half) across(s);
-          }
-        } else {
-          // side portals: the camera past an edge follows the character or crosses through an open bubble
-          for (const s of [-1, 1]) {
-            const past = s * ca > a.half,
-              wasPast = s * was > a.half,
-              charPast = s * P[i] > a.half;
-            if (charPast && !a.through && a.behind !== s) a.through = s;
-            else if (!charPast && a.through === s) a.through = 0;
-            if (a.behind === s) {
-              if (!past) a.behind = 0;
-              else if (charPast && across(s)) a.behind = 0;
-            } else if (a.behind === 0 && past && a.through === s) {
-              if (across(s)) a.through = 0;
-            } else if (a.behind === 0 && past) {
-              const f = wasPast ? 1 : (s * a.half - was) / (ca - was || 1),
-                y = lastY + (cam.position.y - lastY) * f,
-                u = a.lastU + (c[1 - i] - a.lastU) * f,
-                p = side(s);
-              const hit = a.half - s * P[i] < OPEN_D && p.o > 0.6 && inBubble(y, u, p.shownR);
-              if (hit) across(s);
-              else a.behind = s;
-            }
+        // side portals: the camera past an edge follows the character or crosses through an open bubble
+        for (const s of [-1, 1]) {
+          const past = s * ca > a.half,
+            wasPast = s * was > a.half,
+            charPast = s * P[i] > a.half;
+          if (charPast && !a.through && a.behind !== s) a.through = s;
+          else if (!charPast && a.through === s) a.through = 0;
+          if (a.behind === s) {
+            if (!past) a.behind = 0;
+            else if (charPast && across(s)) a.behind = 0;
+          } else if (a.behind === 0 && past && a.through === s) {
+            if (across(s)) a.through = 0;
+          } else if (a.behind === 0 && past) {
+            const f = wasPast ? 1 : (s * a.half - was) / (ca - was || 1),
+              y = lastY + (cam.position.y - lastY) * f,
+              u = a.lastU + (c[1 - i] - a.lastU) * f,
+              p = side(s);
+            const hit = a.half - s * P[i] < OPEN_D && p.o > 0.6 && inBubble(y, u, p.shownR);
+            if (hit) across(s);
+            else a.behind = s;
           }
         }
         ca = P[i] + c[i];
         a.last = ca;
         a.lastU = c[1 - i];
         for (const p of a.pair) {
-          // open/prefetch based on the character's distance to the edge (never a zoomed-out camera orbiting far from the character)
           const charDist = a.half - p.s * P[i];
-          if (a.cross) {
-            if (charDist < PREFETCH_D) portals.prefetch(p.s);
-            else if (p.o <= 0 && charDist > DROP_D) portals.drop(p.s);
-          }
-          const tgt = a.cross ? portals.get(p.s) : null;
-          const canOpen = !a.cross || !!tgt;
-          if (canOpen && charDist < OPEN_D) p.want = true;
-          else if (!canOpen || charDist > CLOSE_D) p.want = false;
+          if (charDist < OPEN_D) p.want = true;
+          else if (charDist > CLOSE_D) p.want = false;
           p.o = Math.max(0, Math.min(1, p.o + (p.want ? dt / 0.75 : -dt / 0.4)));
           const k = Math.max(0, (p.o - 0.15) / 0.85),
             open = p.o <= 0 ? 0 : p.o < 0.15 ? 0.05 + 0.04 * Math.sin(t * 55) : backOut(k);
           p.shownR = 0.62 * open;
           const u = p.mat.uniforms;
           u.open.value = open;
-          // while a neighbor biome is still loading, hold the blue swirl until it is ready
-          u.swirlA.value = a.cross && !tgt?.ready ? 1 : p.o > 0 ? 1 - Math.min(1, Math.max(0, (p.o - 0.35) / 0.55)) : 0;
+          u.swirlA.value = p.o > 0 ? 1 - Math.min(1, Math.max(0, (p.o - 0.35) / 0.55)) : 0;
           u.time.value = t;
           p.mesh.visible = p.o > 0;
           p.mesh.position.set(0, MID, 0);
@@ -304,6 +366,7 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
       }
       lastY = cam.position.y;
       world.position.set(-P[0], 0, -P[1]);
+      blendBiomes();
     },
     // before the frame is drawn: the view through each open portal, drawn into a picture the bubble shows. It is the scene with the land
     // moved a lane over, cut at the portal so only what lies beyond it shows. From in front (the lane side) the character shows there
@@ -357,47 +420,6 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
         }
         world.position[ax] -= k * step;
       };
-      // render a cross-biome neighbor world + sky + fog through an end portal
-      const viewOther = (p, X, rt, b, front, tgt) => {
-        const ax = AX[p.i],
-          ci = p.i ? 2 : 0,
-          step = p.s * axes[p.i].span,
-          camSide = Math.sign(cam.position[ax] - X) || 1;
-        plane.set(N.set(0, 0, 0).setComponent(ci, -camSide), camSide * X);
-        renderer.setRenderTarget(rt);
-        renderer.setScissor(b[0], b[1], b[2], b[3]);
-        renderer.clear();
-        if (!tgt?.ready) return;
-        const prevFog = scene.fog;
-        scene.fog = tgt.fog;
-        tgt.world.position.set(-P[0], 0, -P[1] + step);
-        tgt.world.updateMatrixWorld();
-        portals.syncNear?.(world, tgt.world);
-        portals.cull?.(tgt.world, tgt.fog.far);
-        scene.add(tgt.sky);
-        scene.add(tgt.world);
-        {
-          const back = only([tgt.sky]);
-          renderer.clippingPlanes = [];
-          renderer.render(scene, cam);
-          back();
-        }
-        {
-          const back = only([tgt.world]);
-          renderer.clippingPlanes = [plane];
-          renderer.render(scene, cam);
-          back();
-        }
-        if (front && me.length) {
-          const back = only(me);
-          renderer.clippingPlanes = [plane];
-          renderer.render(scene, cam);
-          back();
-        }
-        scene.remove(tgt.world);
-        scene.remove(tgt.sky);
-        scene.fog = prevFog;
-      };
       // a nested bubble drawn into rt over what is there, hidden behind whatever stands in front of it
       const overlay = (m, rt) => {
         renderer.setRenderTarget(rt);
@@ -416,10 +438,6 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
         const ax = AX[p.i],
           X0 = p.mesh.position[ax],
           front = (Math.sign(cam.position[ax] - X0) || 1) === -p.s;
-        if (axes[p.i].cross) {
-          viewOther(p, X0, p.rt, b, front, portals.get(p.s));
-          return;
-        }
         view(p, 1, X0, p.rt, b, front);
         if (!front) return;
         // the doorway again, a lane further on, with the view two lanes over in it; and a lane further still, its seam only

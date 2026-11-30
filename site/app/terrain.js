@@ -152,7 +152,7 @@ export function warmUp(renderer, o) {
   warmS.remove(o);
   o.frustumCulled = cull;
 }
-export async function land(data, { parts, water, lava, renderer }) {
+export async function land(data, { parts, water, lava, renderer, clipU = null }) {
   const g = new THREE.Group(),
     copies = data.copies || [0];
   for (const [k, f] of Object.entries(joinShares([].concat(data.faces)))) {
@@ -182,7 +182,7 @@ export async function land(data, { parts, water, lava, renderer }) {
       // its bounds: all the land round the middle (working them out ran over every corner of a big land in one go)
       if (!sphere) sphere = new THREE.Sphere(new THREE.Vector3(), (4096 * BLOCK) / LAND_UNIT);
       geo.boundingSphere = sphere.clone();
-      const m = new THREE.Mesh(geo, repeat(mat));
+      const m = new THREE.Mesh(geo, clipU ? ditherMat(repeat(mat), clipU, dz) : repeat(mat));
       if (f.at && data.stretch) m.userData.zs = { at: f.at, dz, ...data.stretch }; // where each stretch's faces start (figure.js hideFar)
       m.position.set(0, LIFT * BLOCK, dz);
       m.scale.setScalar(LAND_UNIT);
@@ -557,5 +557,53 @@ export function nearPlant(m, U, bb) {
       );
   };
   c.customProgramCacheKey = () => 'near';
+  return c;
+}
+
+// smooth block-grid z-dither clip for seamless biome-to-biome borders along the strip:
+// clipU = { uClipMin, uClipMax, uClipOff, uClipSeed, uClipBand } (in scene units, except uClipSeed in blocks)
+const CLIP_MID = (32 * 32767).toFixed(1);
+export function ditherMat(m, clipU, dz = 0) {
+  const c = m.clone(),
+    own = m.userData.billboard || m.userData.nearPlant ? m.onBeforeCompile : null;
+  c.userData = { ...m.userData, dither: true, ownCompile: own };
+  c.onBeforeCompile = (sh, r) => {
+    own?.call(m, sh, r);
+    Object.assign(sh.uniforms, {
+      uClipMin: clipU.min,
+      uClipMax: clipU.max,
+      uClipOff: clipU.off,
+      uClipSeed: clipU.seed,
+      uClipBand: clipU.band,
+      uClipDz: { value: dz },
+    });
+    sh.vertexShader =
+      'uniform float uClipMin; uniform float uClipMax; uniform float uClipOff; uniform float uClipSeed; uniform float uClipBand; uniform float uClipDz;\n' +
+      '#ifndef USE_INSTANCING\nattribute vec2 landC;\n#endif\n' +
+      sh.vertexShader.replace(
+        '#include <begin_vertex>',
+        [
+          '#include <begin_vertex>',
+          '#ifdef USE_INSTANCING',
+          'vec2 ditherXZ = vec2(instanceMatrix[3].x, instanceMatrix[3].z);',
+          '#else',
+          'vec2 ditherXZ = landC != vec2(0.0) ? vec2(landC.x * ' + CLIP_MID + ', landC.y * ' + CLIP_MID + ' + uClipDz) : position.xz;',
+          '#endif',
+          'float ditherZ = ditherXZ.y + uClipOff;',
+          'float ditherH = fract(sin(dot(floor(vec2(ditherXZ.x, ditherZ) / 64.0) + vec2(0.0, uClipSeed), vec2(12.9898, 78.233))) * 43758.5453);',
+          'float ditherOut = 0.0;',
+          'if (uClipMax < 1e8) {',
+          '  float tHi = clamp((ditherZ - (uClipMax - uClipBand * 0.5)) / uClipBand, 0.0, 1.0);',
+          '  if (ditherH < tHi) ditherOut = 1.0;',
+          '}',
+          'if (uClipMin > -1e8) {',
+          '  float tLo = clamp((ditherZ - (uClipMin - uClipBand * 0.5)) / uClipBand, 0.0, 1.0);',
+          '  if (ditherH >= tLo) ditherOut = 1.0;',
+          '}',
+          'if (ditherOut > 0.5) transformed = vec3(0.0, -1e6, 0.0);',
+        ].join('\n')
+      );
+  };
+  c.customProgramCacheKey = () => (m.userData.billboard ? 'dither-bb' : m.userData.nearPlant ? 'dither-near' : 'dither');
   return c;
 }
