@@ -271,17 +271,11 @@ function build({ tile, files: texts, patterns, opt }) {
   const PER = period || 0,
     fold = z => (PER ? ((((z + PER / 2) % PER) + PER) % PER) - PER / 2 : z),
     SEAM = 24;
-  // river and shore scenes carve their water right into the strip's lane, with periods matching the lane width (2 * FIX) and length (640)
+  // river scenes carve a vertical channel alongside the strip; shore scenes keep the strip pure sand and put ocean water on the side terrain
   const TAU = Math.PI * 2,
-    bend = x => Math.sin((TAU * x) / (2 * FIX)),
     bendZ = z => Math.sin((TAU * z * 5) / (PER || 640)),
-    half128 = v => (((((v % 128) + 128) % 128) + 64) % 128) - 64,
-    wet =
-      strip && water?.kind === 'river'
-        ? (x, z) => Math.abs(x - 12 - 4 * bendZ(z)) < 5
-        : strip && water?.kind === 'shore'
-          ? (x, z) => Math.abs(half128(z + 40 - 3 * bend(x))) < 26
-          : null,
+    wet = strip && water?.kind === 'river' ? (x, z) => Math.abs(x - 12 - 4 * bendZ(z)) < 5 : null,
+    shoreWater = strip && water?.kind === 'shore' ? (x, z) => x > FIX + 4 * bendZ(z) : null,
     deep = water?.depth || 2;
   // how far a column is from the level ground: from the clearing's middle, or (the strip) from the lane's middle line
   const away = (lx, lz) => (strip ? Math.abs(lx) : Math.hypot(lx, lz));
@@ -328,6 +322,10 @@ function build({ tile, files: texts, patterns, opt }) {
       d = away(lx, lz);
     if (wet && d <= FIX && wet(lx, lz)) {
       return [-deep, nameId(water.bed || ground), nameId(under), Math.max(1, deep - 1), 0, 1];
+    }
+    if (shoreWater && shoreWater(lx, lz)) {
+      const dep = Math.min(deep, Math.max(1, Math.round((lx - (FIX + 4 * bendZ(lz))) * 0.5)));
+      return [-dep, nameId(water.bed || ground), nameId(under), Math.max(1, dep - 1), 0, 1];
     }
     const top = T.top(x, z),
       k = smooth((d - FIX) / BL);
@@ -570,12 +568,13 @@ function build({ tile, files: texts, patterns, opt }) {
         d = Math.hypot(x, z);
       if (!own(z) || L0.H[k] === NONE || (strip ? Math.abs(x) > opt.coverR : d < FIX || d > opt.coverR)) continue;
       if (L0.WL[k] !== NONE) {
-        if (wet && wetTot && Math.abs(x) <= FIX) {
+        if ((wet || shoreWater) && wetTot) {
           const wp = pickWet(x, z);
           if (wp) for (const o of copies) if (Math.abs(o) <= PER) land.push(x, z + o, L0.H[k], nameId(wp));
         }
         continue;
       }
+      if (shoreWater && Math.abs(x) <= FIX) continue;
       // the strip's plants repeat with its land
       const c = covers(ox + x, oz + fold(z), L0.H[k] + S0, names[L0.TOP[k]]);
       if (c) for (const o of copies) if (Math.abs(o) <= PER) land.push(x, z + o, L0.H[k], nameId(c));
