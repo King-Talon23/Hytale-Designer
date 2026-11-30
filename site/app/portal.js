@@ -59,8 +59,8 @@ const FRAG_END = [
   'uniform vec2 size; uniform float open;',
   'varying vec2 vUv; varying float vFacing;',
   'void main() {',
-  '  float face = smoothstep(0.02, 0.12, vFacing);',
-  '  float edge = smoothstep(0.0, 0.03, vUv.x) * smoothstep(1.0, 0.97, vUv.x) * smoothstep(1.0, 0.96, vUv.y);',
+  '  float face = smoothstep(0.08, 0.28, vFacing);',
+  '  float edge = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x) * smoothstep(1.0, 0.94, vUv.y);',
   '  float a = open * face * edge;',
   '  if (a < 0.01) discard;',
   '  vec3 c = texture2D(map, gl_FragCoord.xy / size).rgb;',
@@ -275,30 +275,33 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
           return true;
         };
         let ca = P[i] + c[i];
-        // the camera past an edge: following the character, or through the open bubble, it carries everything across; anywhere else
-        // it is only behind that portal
-        for (const s of [-1, 1]) {
-          const past = s * ca > a.half,
-            wasPast = s * was > a.half,
-            charPast = s * P[i] > a.half;
-          if (charPast && !a.through && a.behind !== s) a.through = s;
-          else if (!charPast && a.through === s) a.through = 0;
-          if (a.behind === s) {
-            if (!past) a.behind = 0;
-            else if (charPast && across(s)) a.behind = 0;
-          } else if (a.behind === 0 && past && a.through === s) {
-            if (across(s)) a.through = 0;
-          } else if (a.behind === 0 && past) {
-            const f = wasPast ? 1 : (s * a.half - was) / (ca - was || 1),
-              y = lastY + (cam.position.y - lastY) * f,
-              u = a.lastU + (c[1 - i] - a.lastU) * f,
-              p = side(s);
-            // only cross when the character is actually near an open portal — never when a zoomed-out camera swings past an edge
-            const charNear = a.half - s * P[i] < (a.cross ? 8 * BLOCK : OPEN_D);
-            const hit = charNear && (a.cross ? p.o > 0.3 && Math.abs(u + P[0]) < EW * 0.5 : p.o > 0.6 && inBubble(y, u, p.shownR));
-            if (!wasPast && !hit) a.behind = s;
-            else if (hit) across(s);
-            else a.behind = s;
+        // cross-biome end portals: ONLY swap when the character itself crosses the threshold (never from camera orbiting!)
+        if (a.cross) {
+          for (const s of [-1, 1]) {
+            if (s * P[i] > a.half) across(s);
+          }
+        } else {
+          // side portals: the camera past an edge follows the character or crosses through an open bubble
+          for (const s of [-1, 1]) {
+            const past = s * ca > a.half,
+              wasPast = s * was > a.half,
+              charPast = s * P[i] > a.half;
+            if (charPast && !a.through && a.behind !== s) a.through = s;
+            else if (!charPast && a.through === s) a.through = 0;
+            if (a.behind === s) {
+              if (!past) a.behind = 0;
+              else if (charPast && across(s)) a.behind = 0;
+            } else if (a.behind === 0 && past && a.through === s) {
+              if (across(s)) a.through = 0;
+            } else if (a.behind === 0 && past) {
+              const f = wasPast ? 1 : (s * a.half - was) / (ca - was || 1),
+                y = lastY + (cam.position.y - lastY) * f,
+                u = a.lastU + (c[1 - i] - a.lastU) * f,
+                p = side(s);
+              const hit = a.half - s * P[i] < OPEN_D && p.o > 0.6 && inBubble(y, u, p.shownR);
+              if (hit) across(s);
+              else a.behind = s;
+            }
           }
         }
         ca = P[i] + c[i];
@@ -320,8 +323,9 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
           p.o = Math.max(0, Math.min(1, p.o + (p.want ? dt / 0.75 : -dt / 0.4)));
           const u = p.mat.uniforms;
           if (a.cross) {
-            u.open.value = p.o * p.o * (3 - 2 * p.o);
-            p.mesh.visible = p.o > 0;
+            const frontSide = p.s * (ca - p.s * a.half) < 0;
+            u.open.value = frontSide ? p.o * p.o * (3 - 2 * p.o) : 0;
+            p.mesh.visible = p.o > 0 && frontSide;
             p.mesh.position.set(-P[0], EMID, p.s * a.half - P[1]);
           } else {
             const k = Math.max(0, (p.o - 0.15) / 0.85),
