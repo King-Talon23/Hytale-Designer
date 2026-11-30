@@ -161,21 +161,6 @@ export function createPlayers(app) {
     setTabValue('lookup');
     setTab('lookup');
   }
-  // opens in your skins folder when one is connected, else in Documents (no picker id: a remembered id folder would beat Documents); browsers without the picker fall back to the plain file box
-  async function pickSkinFiles(fallback) {
-    if (typeof self.showOpenFilePicker !== 'function') return fallback.click();
-    try {
-      const start = await store.skinsFolder('My skins'),
-        hs = await showOpenFilePicker({
-          multiple: true,
-          startIn: start || 'documents',
-          types: [{ description: 'Skin files', accept: { 'application/json': ['.json', '.skin'] } }],
-        });
-      importSkinFiles(await Promise.all(hs.map(h => h.getFile())));
-    } catch (e) {
-      if (e.name !== 'AbortError') say(e.message, true);
-    }
-  }
   function panelLookup() {
     const input = el('input', {
       type: 'text',
@@ -200,16 +185,6 @@ export function createPlayers(app) {
       input,
       el('button', { class: 'btn primary', text: 'Find' })
     );
-    const file = el('input', {
-      type: 'file',
-      accept: '.json,.skin,application/json',
-      multiple: true,
-      hidden: true,
-      onchange: e => {
-        importSkinFiles(e.target.files);
-        e.target.value = '';
-      },
-    });
     return [
       head('Players'),
       el(
@@ -262,10 +237,6 @@ export function createPlayers(app) {
                 : null,
             ]
           : null /* a copy goes into your own Animate library */,
-        el('h3', { text: 'Open skin files' }),
-        el('p', { class: 'dim hint', text: 'Import .json or .skin files from your computer to preview or edit.' }),
-        el('button', { class: 'btn ghost', text: 'Choose skin files', onclick: () => pickSkinFiles(file) }),
-        file,
         found.length
           ? [
               el('h3', { text: 'Found this session' }),
