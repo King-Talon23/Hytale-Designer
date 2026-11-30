@@ -66,7 +66,8 @@ export function createStage(app) {
     return spec;
   }
   let bdShown = null,
-    portalBound = false;
+    portalBound = false,
+    warnedOldFiles = false;
   const lastInZone = {};
   const setBdShown = v => (bdShown = v);
   const rememberZone = key => {
@@ -125,6 +126,10 @@ export function createStage(app) {
     try {
       const spec = await backdropSpec(key);
       if (bdShown === key) await app.st.setBackdrop(spec.sky, spec.sc, spec.tint, wave, key);
+      if (!warnedOldFiles && ((await game.status())?.v || 0) < game.FILES_V) {
+        warnedOldFiles = true;
+        say('Full biome terrain needs a quick Assets.zip refresh (Help → Connect again)', true);
+      }
     } catch (e) {
       console.warn('backdrop', e);
       bdShown = 'dark';

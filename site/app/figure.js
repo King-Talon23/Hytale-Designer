@@ -1232,7 +1232,24 @@ async function buildWorld(sc, tint, renderer) {
     g.userData.took = took;
     return g;
   };
-  const landReady = sc.tile && !SEA ? makeLand().catch(e => (console.warn('land', e), null)) : Promise.resolve(null);
+  // if the player's cached Assets.zip is from an older version (missing biome tile files), draw a flat ground patch instead of empty sky
+  const fallbackLand = async () => {
+    const p = (await blockParts(ground, tint).catch(() => null))?.[0];
+    if (!p) return null;
+    const N = 48,
+      h = N >> 1,
+      im = new THREE.InstancedMesh(p.geo, p.mat, N * N),
+      m = new THREE.Matrix4();
+    for (let x = 0, i = 0; x < N; x++)
+      for (let z = 0; z < N; z++) im.setMatrixAt(i++, m.makeTranslation((x - h) * BLOCK, -BLOCK, (z - h) * BLOCK));
+    im.instanceMatrix.needsUpdate = true;
+    im.frustumCulled = false;
+    const g = new THREE.Group();
+    g.userData.fallback = true;
+    g.add(im);
+    return g;
+  };
+  const landReady = sc.tile && !SEA ? makeLand().catch(e => (console.warn('land', e), fallbackLand())) : Promise.resolve(null);
   const DEEP = sc.water?.depth || 2;
   const pickWet = () => {
     const from = sc.water?.plants || [];
@@ -3248,6 +3265,7 @@ export function stage(canvas, Controls) {
         const now = wave?.newWorld === built;
         if (hazeIn?.world === built) hazeIn.at = performance.now();
         if (g && world === built) {
+          if (g.userData.fallback) strip.attach(null);
           g.visible = !built.userData.isFalling?.();
           built.add(g);
           built.userData.landGroup = g;
