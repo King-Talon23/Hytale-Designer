@@ -8,7 +8,6 @@ import * as fig from './figure.js';
 import * as store from './store.js';
 import * as auth from './auth.js';
 import * as assets from './assets.js';
-import { createAnimate } from './animate.js';
 import { SUPPORT_URL, MOD_URL } from './config.js';
 import { rules, sanitize, cleanName, clip, nice } from './skin.js';
 import { createWardrobe } from './wardrobe.js';
@@ -435,70 +434,32 @@ const setR = v => (R = v),
   },
   setShowGame = v => (SHOWGAME = v);
 
-async function startApp() {
-  META = await game.status();
-  CAT = await game.catalog();
+async function startApp(st0) {
+  const [meta, cat, assetList, showGame] = await Promise.all([
+    st0 ? Promise.resolve(st0) : game.status(),
+    game.catalog(),
+    assets.list().catch(() => []),
+    db.get('meta', 'showInGame').catch(() => false),
+  ]);
+  META = meta;
+  CAT = cat;
+  SHOWGAME = !!showGame;
+  try {
+    localStorage.setItem('hd_has_game', '1');
+  } catch {
+    /* storage blocked */
+  }
   R = rules(CAT);
   store.setPictureMaker(async skin => fig.snapshot(await fig.build(R.fit(skin), R), 'full', false, 160)); /* the mod's wardrobe pictures */
-  setAssets(await assets.list().catch(() => []));
+  setAssets(assetList);
   registerAssets();
-  await applyRescue().catch(e => console.warn(e));
-  await loadLock();
-  await loadEmotes();
-  SHOWGAME = !!(await db.get('meta', 'showInGame').catch(() => false));
+  await Promise.all([applyRescue().catch(e => console.warn(e)), loadLock(), loadEmotes()]);
   $('connect').hidden = true;
   $('app').hidden = false;
   if (!st) {
     st = fig.stage($('view'), OrbitControls);
-    ANIMATE = createAnimate({
-      el,
-      st,
-      render,
-      say,
-      ask,
-      head,
-      cat: () => CAT,
-      nice,
-      label: (g, n) => animLabel(g, n),
-      idle: () => playAnim('Default', 'Idle', 0.5),
-      play: (g, n) => playAnim(g, n, 1),
-      thumb: (g, n) => animThumb(g, n),
-      poseShot: (a, t) => poseShot(a, t),
-      tab: () => tab,
-      canPublish: () => canPublish(),
-      lockedPublish: () => locked('Publish', 'publishing', 'mini'),
-      props: Object.keys(game.PROPS).filter(k => k !== 'glider'),
-      // set pieces to animate against, the same ones the game's moves use in the Animations tab
-      scenes: Object.keys(SCENES),
-      scene: k => {
-        const [g, n] = SCENES[k] || [],
-          away =
-            !!g && animationsTab.facesAway(g, n); /* a ladder or bench stands in front: watched from behind, as in the Animations tab */
-        st.scenery(...(g ? animationsTab.sceneryFor(g, n) : [null, 0]));
-        if (away && !HELD.away) st.behind();
-        else if (!away && HELD.away) st.toFront();
-        st.keepBehind(away);
-        HELD.away = away;
-      },
-      // what the figure holds while animating: one item per hand
-      hold: async (k, hand) => {
-        const my = (holdSeq = (holdSeq || 0) + 1);
-        setPropsKey(null);
-        HELD[hand === 'L' ? 'L' : 'R'] = k || '';
-        try {
-          const built = await Promise.all(
-            ['R', 'L'].filter(h => HELD[h]).map(async h => ({ root: await fig.buildProp(HELD[h]), bone: h + '-Attachment' }))
-          );
-          if (my !== holdSeq) return;
-          st.props(built);
-        } catch (e) {
-          say(e.message, true);
-        }
-      },
-    });
-    /* held-item preview for the Animate tab */ if (location.hostname.endsWith('localhost')) window.__an = ANIMATE; // the Animate tab
     $('view').addEventListener('pointerdown', e => {
-      if (tab !== 'animate' || !ANIMATE.active() || e.button !== 0 || st.gizmoBusy(e.clientX, e.clientY)) return;
+      if (tab !== 'animate' || !ANIMATE?.active() || e.button !== 0 || st.gizmoBusy(e.clientX, e.clientY)) return;
       ANIMATE.pickAt(e.clientX, e.clientY);
     });
     if (location.hostname.endsWith('localhost')) {
@@ -1165,8 +1126,65 @@ const portrait = skin => {
 
 // ---------------------------------------------------------------- panels
 let ANIMATE = null,
+  animLoading = null,
   holdSeq = 0;
+function ensureAnimate() {
+  if (ANIMATE || animLoading || !st) return animLoading;
+  animLoading = import('./animate.js').then(({ createAnimate }) => {
+    ANIMATE = createAnimate({
+      el,
+      st,
+      render,
+      say,
+      ask,
+      head,
+      cat: () => CAT,
+      nice,
+      label: (g, n) => animLabel(g, n),
+      idle: () => playAnim('Default', 'Idle', 0.5),
+      play: (g, n) => playAnim(g, n, 1),
+      thumb: (g, n) => animThumb(g, n),
+      poseShot: (a, t) => poseShot(a, t),
+      tab: () => tab,
+      canPublish: () => canPublish(),
+      lockedPublish: () => locked('Publish', 'publishing', 'mini'),
+      props: Object.keys(game.PROPS).filter(k => k !== 'glider'),
+      // set pieces to animate against, the same ones the game's moves use in the Animations tab
+      scenes: Object.keys(SCENES),
+      scene: k => {
+        const [g, n] = SCENES[k] || [],
+          away =
+            !!g && animationsTab.facesAway(g, n); /* a ladder or bench stands in front: watched from behind, as in the Animations tab */
+        st.scenery(...(g ? animationsTab.sceneryFor(g, n) : [null, 0]));
+        if (away && !HELD.away) st.behind();
+        else if (!away && HELD.away) st.toFront();
+        st.keepBehind(away);
+        HELD.away = away;
+      },
+      // what the figure holds while animating: one item per hand
+      hold: async (k, hand) => {
+        const my = (holdSeq = (holdSeq || 0) + 1);
+        setPropsKey(null);
+        HELD[hand === 'L' ? 'L' : 'R'] = k || '';
+        try {
+          const built = await Promise.all(
+            ['R', 'L'].filter(h => HELD[h]).map(async h => ({ root: await fig.buildProp(HELD[h]), bone: h + '-Attachment' }))
+          );
+          if (my !== holdSeq) return;
+          st.props(built);
+        } catch (e) {
+          say(e.message, true);
+        }
+      },
+    });
+    if (location.hostname.endsWith('localhost')) window.__an = ANIMATE;
+    if (tab === 'animate' && R) render();
+    return ANIMATE;
+  });
+  return animLoading;
+}
 function setTab(t) {
+  if (t === 'animate') ensureAnimate();
   if (t !== 'editor' && wardrobeTab.picking) leavePicker();
   if (t !== tab && (walk.on || walk.crouched || walk.keys.size)) walkStop();
   if (t === 'animate' || t === 'creator') st?.face(0, true); /* posing and editing face the front */
@@ -1302,7 +1320,7 @@ function render() {
       editor: panelEditor,
       wardrobe: panelWardrobe,
       animations: panelAnimations,
-      animate: () => ANIMATE.panel(),
+      animate: () => (ANIMATE ? ANIMATE.panel() : (ensureAnimate(), [head('Animate'), el('p', { class: 'blank', text: 'Loading…' })])),
       lookup: panelLookup,
       creator: panelCreator,
       help: panelHelp,
@@ -1669,22 +1687,29 @@ const claimTab = () =>
 (async function boot() {
   drawAcct();
   try {
-    await claimTab();
+    const [st0] = await Promise.all([game.status(), claimTab()]);
     // Local development only: read the developer's own Assets.zip through the dev server (dev/ is never deployed).
     if (
       (['localhost', '127.0.0.1'].includes(location.hostname) || location.hostname.endsWith('.localhost')) &&
       new URLSearchParams(location.search).has('devzip') &&
-      ((await game.status())?.v || 0) < game.FILES_V
+      (st0?.v || 0) < game.FILES_V
     ) {
       // dev: read again whenever the file list grows
       const { devSource } = await import('../dev/devsource.js');
       showConnect();
       return doConnect(async () => game.importFrom(await devSource(), { name: 'Assets.zip (dev)', size: 0, modified: 0 }, progress));
     }
-    if (await game.status()) {
-      await startApp();
+    if (st0) {
+      await startApp(st0);
       checkGameUpdate().then(trimThumbs);
-    } else showConnect();
+    } else {
+      try {
+        localStorage.removeItem('hd_has_game');
+      } catch {
+        /* storage blocked */
+      }
+      showConnect();
+    }
   } catch (e) {
     console.error(e);
     showConnect();
