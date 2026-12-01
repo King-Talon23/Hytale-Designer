@@ -160,6 +160,35 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
     SWEEP = 2.5; // a neighbour biome just ready comes in from the haze to its border over this many seconds, never all at once
   let seedZ = 0,
     lastDt = 0;
+  // the push: a camera trailing the character toward a side portal is drawn in close as the character reaches the edge, so it goes
+  // through the bubble right behind the character (PUSH_D past the edge) and never stays on the lane watching through the doorway;
+  // on the far side it eases back out to where the player had it. pushK: how much of its own distance the camera is at now
+  const PUSH_D = 3.5 * BLOCK,
+    PUSH_IN = 5 * BLOCK,
+    PUSH_MIN = 3 * BLOCK,
+    pushD = new THREE.Vector3(),
+    pushT = new THREE.Vector3(),
+    pushB = new THREE.Vector3();
+  let pushK = 1;
+  const push = (dt, vx, a) => {
+    cam.getWorldDirection(pushD);
+    const h2 = pushD.x * pushD.x + pushD.z * pushD.z,
+      t = h2 > 1e-4 ? -(cam.position.x * pushD.x + cam.position.z * pushD.z) / h2 : 0;
+    if (t <= 0) return;
+    // what the camera looks at (on the character's upright line), and where the camera is without the push
+    pushT.copy(cam.position).addScaledVector(pushD, t);
+    pushB.copy(cam.position).sub(pushT).divideScalar(pushK);
+    let kt = 1;
+    for (const s of [-1, 1]) {
+      const d = s * P[0] - a.half,
+        lag = -s * pushB.x;
+      if (lag > PUSH_D && (d > 0 ? a.through === s : d > -PUSH_IN && s * vx > 0))
+        kt = Math.min(kt, 1 + (PUSH_D / lag - 1) * sm(1 + d / PUSH_IN));
+    }
+    kt = Math.min(1, Math.max(kt, PUSH_MIN / pushB.length()));
+    pushK += (kt - pushK) * (1 - Math.exp(-dt * 8));
+    cam.position.copy(pushT).addScaledVector(pushB, pushK);
+  };
   const axes = [{ w: width, i: 0 }].map(({ w, i }) => ({
     i,
     half: (w / 2) * BLOCK,
@@ -279,6 +308,7 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
       world = w;
       P[0] = P[1] = 0;
       seedZ = 0;
+      pushK = 1;
       camGap = Infinity;
       const c = camAt();
       for (const a of axes) Object.assign(a, { behind: 0, through: 0, last: c[a.i], lastU: c[1 - a.i] });
@@ -334,6 +364,7 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
           }
         } else if (Math.abs(P[1]) > LEN / 2) P[1] -= Math.sign(P[1]) * LEN;
       } else if (Math.abs(P[1]) > LEN / 2) P[1] -= Math.sign(P[1]) * LEN;
+      push(dt, vx, axes[0]);
       const c = camAt();
       camGap = Infinity;
       for (const a of axes) {
