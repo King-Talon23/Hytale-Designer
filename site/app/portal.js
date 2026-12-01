@@ -182,10 +182,16 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
     for (const s of [-1, 1]) {
       const d = s * P[0] - a.half,
         lag = -s * pushB.x;
-      if (lag > PUSH_D && (d > 0 ? a.through === s : d > -PUSH_IN && s * vx > 0))
+      if (lag > PUSH_D && (d > 0 ? a.through === s || s * vx > 0 : d > -PUSH_IN && s * vx > 0))
         kt = Math.min(kt, 1 + (PUSH_D / lag - 1) * sm(1 + d / PUSH_IN));
     }
     kt = Math.min(1, Math.max(kt, PUSH_MIN / pushB.length()));
+    // on its way back out the camera never backs over the edge it came in by (it would be behind that portal, looking at the far
+    // side's land, or go back through): it keeps ahead of that edge, so it draws back only as fast as the character walks on
+    for (const s of [-1, 1]) {
+      const lag = -s * pushB.x;
+      if (lag > 0 && pushK < 0.999) kt = Math.min(kt, Math.max(pushK, (s * P[0] + a.half - 0.75 * BLOCK) / lag));
+    }
     pushK += (kt - pushK) * (1 - Math.exp(-dt * 8));
     cam.position.copy(pushT).addScaledVector(pushB, pushK);
   };
