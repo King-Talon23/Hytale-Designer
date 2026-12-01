@@ -1648,10 +1648,9 @@ export function stage(canvas, Controls) {
       [curKey, world, sky] = [tgt.key, tgt.world, tgt.sky];
       curFogColor = tgt.fogColor?.clone() || tgt.fog.color.clone();
       scene.fog = tgt.fog;
-      if (!sky.parent) scene.add(sky);
       sky.renderOrder = -2;
       sky.material.opacity = 1;
-      if (!world.parent) scene.add(world);
+      scene.add(sky, world); // (either may be in the scene already)
       Object.assign(world.userData, { avoid: pendingRects, clear: clearAt });
       groundRects();
       readyToLeave();
@@ -3260,15 +3259,17 @@ export function stage(canvas, Controls) {
       groundRects();
       // the neighbour biomes are worked out alongside, so they come with the land and not after it: a change of place holds the
       // land's rise for them and they rise in the same wave; opening the page shows the land at once in the close haze, which draws
-      // back only when they stand. nb: both and the one beyond the next stand (or there is none there), or 5 s have gone since the land was ready
+      // back only when they stand. nb: both and the ones beyond them stand (or there is none there), or 5 s have gone since the land was ready
       const land = built.userData.landReady,
-        sides = () => [-1, 1, 2].map(d => [d, portalSlots[d]]).filter(e => e[1]?.ready && world === built),
+        sides = () => [-2, -1, 1, 2].map(d => [d, portalSlots[d]]).filter(e => e[1]?.ready && world === built),
         got = d => (
-          portals.prefetch(d), portalSlots[d] ? portalSlots[d].ready : !!portalNav && (d < 2 || !portalSlots[1] || !!portalSlots[1].key)
+          portals.prefetch(d),
+          portalSlots[d] ? portalSlots[d].ready : !!portalNav && (d % 2 !== 0 || !portalSlots[d / 2] || !!portalSlots[d / 2].key)
         );
       const nb = (async () => {
         const t = (await land) && built.userData.strip ? performance.now() : 0;
-        while (world === built && performance.now() - t < 5000 && !(got(1) & got(-1) & got(2))) await new Promise(r => setTimeout(r, 50));
+        while (world === built && performance.now() - t < 5000 && !(got(1) & got(-1) & got(2) & got(-2)))
+          await new Promise(r => setTimeout(r, 50));
       })();
       (goWave ? nb.then(() => land) : land)?.then(g => {
         const now = wave?.newWorld === built;

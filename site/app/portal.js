@@ -316,6 +316,7 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
           if (done(a) && done(-a)) portals.prefetch(2 * a);
           // (and the one after that, kept ready out of sight: at the next border it is the far one, in place at once)
           if (done(a) && done(-a) && done(2 * a)) portals.prefetch(3 * a);
+          if (done(a) && done(-a) && done(2 * a) && done(3 * a)) portals.prefetch(-2 * a);
         }
         if (P[1] > END_HALF && portals.get(1)?.ready) {
           const nw = portals.cross(1);
