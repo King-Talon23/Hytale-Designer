@@ -2,7 +2,7 @@
 // surface blocks and water of the land round the character's level clearing in rings that get coarser further out, the land's faces
 // ready to draw (one set of arrays per block face), and where the tile's trees stand. The last few places are kept, so going back
 // to one is instant.
-import { loose, makeTerrain, makePattern, findSite, makeCovers } from './worldgen.js';
+import { loose, makeTerrain, makePattern, findSite, makeCovers, STRIP_END, STRIP_BAND } from './worldgen.js';
 import { BLOCKS } from './scene-data.js';
 
 const NONE = -32768,
@@ -56,7 +56,7 @@ const SAVED = 64, // shares kept (a place is several, one per worker)
 let codeMark = null,
   dbp = null;
 const storeKey = d => {
-  codeMark ||= hash([build, makeTerrain, makePattern, makeCovers, findSite, Faces].map(String).join());
+  codeMark ||= hash([build, makeTerrain, makePattern, makeCovers, findSite, Faces, STRIP_END, STRIP_BAND].map(String).join());
   const sizes = Object.entries(d.files || {}).map(([k, t]) => k + ':' + t.length);
   return (
     d.key +
@@ -304,11 +304,28 @@ function build({ tile, files: texts, patterns, opt }) {
   nameId(T.fill);
   // one column of land, in the clearing's terms (heights from its surface), eased into the clearing's level near it.
   // far: deep in the haze, where each layer's plain block stands in for the patches its masks would make
+  const border = strip && period ? { at: STRIP_END / 2, core: STRIP_BAND / 2 + 3, ease: 28 } : null;
+  // the strip's biome borders (border {at, core, ease}, blocks): where this land ends and the next biome's begins the two are
+  // mixed column by column (terrain.js ditherMat), so there both must stand at the same height, or the gaps between their columns
+  // show the sky. Within core blocks of a border every land takes the same gentle rise (worked out from x alone, level on the lane)
+  // and has no water; it eases back into its own height over the next ease blocks
+  const shared = lx => Math.round(smooth((Math.abs(lx) - FIX) / BL) * 2 * (Math.sin(lx * 0.043) + Math.sin(lx * 0.0171 + 2)));
+  const meet = (lx, u, c) => {
+    if (!border) return c;
+    const w = smooth(1 - (Math.abs(Math.abs(u) - border.at) - border.core) / border.ease);
+    if (w <= 0) return c;
+    c[0] = Math.round(c[0] * (1 - w) + shared(lx) * w);
+    if (w >= 1 || c[4] <= c[0]) {
+      c[4] = NONE;
+      c[5] = 0;
+    }
+    return c;
+  };
   const column = (lx, lz, far) => {
     if (!PER) return column0(lx, lz, far);
     const u = fold(lz),
       w = smooth((u - (PER / 2 - SEAM)) / SEAM);
-    if (w <= 0) return column0(lx, u, far);
+    if (w <= 0) return meet(lx, u, column0(lx, u, far));
     const a = column0(lx, u, far),
       b = column0(lx, u - PER, far),
       c = (w < 0.5 ? a : b).slice();

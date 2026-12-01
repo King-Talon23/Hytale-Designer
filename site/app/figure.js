@@ -1626,7 +1626,7 @@ export function stage(canvas, Controls) {
           sl.ready = true;
         })
         .catch(() => {
-          if (portalSlots[dir] === sl) portalSlots[dir] = null;
+          setTimeout(() => portalSlots[dir] === sl && (portalSlots[dir] = null), 5000); /* tried again only after a while */
         });
     },
     get: dir => portalSlots[dir],
@@ -1652,7 +1652,7 @@ export function stage(canvas, Controls) {
       waveEnd();
       const prev =
         world && sky && curKey
-          ? { key: curKey, ready: true, dead: false, world, sky, fog: scene.fog, fogColor: curFogColor?.clone() }
+          ? { key: curKey, ready: true, dead: false, world, sky, fog: scene.fog, fogColor: curFogColor?.clone(), inK: 1 }
           : null;
       dropSlot(-dir);
       portalSlots[-dir] = prev;

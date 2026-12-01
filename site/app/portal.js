@@ -5,6 +5,7 @@
 // Going through: only the camera passing through a bubble carries the view across. A camera swung past an edge anywhere else is
 // behind that portal, and through its back it sees the land beyond the other edge, as a real doorway would show.
 import * as THREE from '../vendor/three.module.min.js';
+import { STRIP_END, STRIP_BAND } from './worldgen.js';
 
 export function makeSkyFog(bd, radius, fogNear, fogFar) {
   const top = new THREE.Color(bd.top),
@@ -77,7 +78,7 @@ const backOut = k => 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2; // eases in wi
 
 // sky: () => the sky dome; who: () => the objects that are the character (figure, mount, shadow); art: path -> Promise<texture>
 // portals: optional { prefetch(dir), get(dir), cross(dir), drop(dir), cull(world, far) } for cross-biome end portals
-export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 640, endLength = 150, sky, who, art, portals }) {
+export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 640, endLength = STRIP_END, sky, who, art, portals }) {
   const OPEN_D = 10 * BLOCK,
     CLOSE_D = 14 * BLOCK,
     PW = 28 * BLOCK,
@@ -155,9 +156,10 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
   const LEN = length * BLOCK,
     END_HALF = (endLength / 2) * BLOCK,
     END_SPAN = endLength * BLOCK,
-    END_PREFETCH = 55 * BLOCK,
-    END_BAND = 24 * BLOCK;
-  let seedZ = 0;
+    END_BAND = STRIP_BAND * BLOCK,
+    SWEEP = 2.5; // a neighbour biome just ready comes in from the haze to its border over this many seconds, never all at once
+  let seedZ = 0,
+    lastDt = 0;
   const axes = [{ w: width, i: 0 }].map(({ w, i }) => ({
     i,
     half: (w / 2) * BLOCK,
@@ -224,7 +226,15 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
     const prev = portals.get(-1)?.ready ? portals.get(-1) : null,
       next = portals.get(1)?.ready ? portals.get(1) : null,
       hide = !world || !!world.userData.isFalling?.() || !!portals.inWave?.();
-    if (world) setClip(world, prev && !hide ? -END_HALF : -1e9, next && !hide ? END_HALF : 1e9, 0, seedZ, END_BAND);
+    // where each neighbour's land starts (scene units along the lane, from the lane's middle): its border, or on its way there
+    const far = scene.fog ? scene.fog.far : END_SPAN * 4,
+      edge = (sl, dir) => {
+        if (!hide) sl.inK = Math.min(1, (sl.inK || 0) + lastDt / SWEEP);
+        return END_HALF + Math.max(0, far - dir * P[1] - END_HALF) * (1 - sm(sl.inK || 0));
+      },
+      eNext = next ? edge(next, 1) : 0,
+      ePrev = prev ? edge(prev, -1) : 0;
+    if (world) setClip(world, prev && !hide ? -ePrev : -1e9, next && !hide ? eNext : 1e9, 0, seedZ, END_BAND);
     const fNext = !hide && next ? sm((P[1] - (END_HALF - END_BAND * 0.5)) / END_BAND) : 0,
       fPrev = !hide && prev ? sm((-P[1] - (END_HALF - END_BAND * 0.5)) / END_BAND) : 0;
     for (const [dir, sl, f] of [
@@ -242,7 +252,7 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
       sl.world.updateMatrixWorld();
       portals.syncNear?.(world, sl.world);
       if (scene.fog) portals.cull?.(sl.world, scene.fog.far);
-      setClip(sl.world, dir === 1 ? END_HALF : -1e9, dir === -1 ? -END_HALF : 1e9, dir * END_SPAN, seedZ, END_BAND);
+      setClip(sl.world, dir === 1 ? eNext : -1e9, dir === -1 ? -ePrev : 1e9, dir * END_SPAN, seedZ, END_BAND);
       if (f > 0.002) {
         if (!sl.sky.parent) scene.add(sl.sky);
         sl.sky.renderOrder = -1;
@@ -277,6 +287,7 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
     },
     step(dt, vx, vz) {
       t += dt;
+      lastDt = dt;
       if (!world || world.userData.isFalling?.()) {
         camGap = Infinity;
         for (const p of all) p.mesh.visible = false;
@@ -287,8 +298,13 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
       P[1] += vz * dt;
       // along the lane (z): seamlessly dither into the next/previous biome in the same zone (no end portals!)
       if (portals) {
-        if (END_HALF - P[1] < END_PREFETCH) portals.prefetch(1);
-        if (END_HALF + P[1] < END_PREFETCH) portals.prefetch(-1);
+        // both neighbours are got ready as soon as this land stands (the one ahead first), so each shows on the horizon long
+        // before the character reaches it
+        if (world.userData.landGroup) {
+          const a = P[1] >= 0 ? 1 : -1;
+          portals.prefetch(a);
+          if (!portals.get(a) || portals.get(a).ready) portals.prefetch(-a);
+        }
         if (P[1] > END_HALF && portals.get(1)?.ready) {
           const nw = portals.cross(1);
           if (nw) {
@@ -395,7 +411,15 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
         renderer.setRenderTarget(rt);
         renderer.setScissor(b[0], b[1], b[2], b[3]);
         renderer.clear();
-        world.position[ax] += k * step;
+        // (the neighbour biomes' lands move over with it, or the two would no longer fit together at their border)
+        const lands = [
+          world,
+          ...[-1, 1]
+            .map(d => portals?.get(d))
+            .filter(sl => sl?.ready && sl.world.parent)
+            .map(sl => sl.world),
+        ];
+        for (const w of lands) w.position[ax] += k * step;
         if (s) {
           const back = only([s]);
           renderer.clippingPlanes = [];
@@ -418,7 +442,7 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
           }
           back();
         }
-        world.position[ax] -= k * step;
+        for (const w of lands) w.position[ax] -= k * step;
       };
       // a nested bubble drawn into rt over what is there, hidden behind whatever stands in front of it
       const overlay = (m, rt) => {

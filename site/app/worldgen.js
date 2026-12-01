@@ -5,6 +5,11 @@
 // noise) and its surface layers. No three.js here, so it also runs in a worker.
 
 // ---- the world generator's files carry // and /* */ notes and trailing commas
+// a biome's length along the strip's lane, in blocks: a multiple of the land's coarsest cells (4) and a whole part of the lane, so
+// two biomes' columns line up at their border; STRIP_BAND: the depth of the border where the two are mixed (portal.js, terrain.js)
+export const STRIP_END = 160,
+  STRIP_BAND = 24;
+
 export function loose(text) {
   let out = '',
     q = false;
