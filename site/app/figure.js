@@ -1574,7 +1574,7 @@ export function stage(canvas, Controls) {
     clearAt = 1.7,
     curKey = null,
     portalNav = null;
-  const portalSlots = { '-1': null, 1: null };
+  const portalSlots = {}; // the biomes down the lane: -1, 1 the neighbours, -2, 2 the ones beyond them
   const makeSkyFog = bd => buildSkyFog(bd, LAND_EDGE * BLOCK * 1.2, LAND_EDGE * BLOCK * 0.22, LAND_EDGE * BLOCK * 0.96);
   let curFogColor = null;
   const dropSlot = dir => {
@@ -1593,14 +1593,15 @@ export function stage(canvas, Controls) {
     }
   };
   const clearPortalSlots = () => {
-    dropSlot(-1);
-    dropSlot(1);
+    for (const d of [-2, -1, 1, 2]) dropSlot(d);
     if (scene.fog && curFogColor) scene.fog.color.copy(curFogColor);
   };
   const portals = {
     prefetch(dir) {
-      if (portalSlots[dir] || !curKey || !portalNav) return;
-      const p = portalNav.next(curKey, dir);
+      const from = dir % 2 ? curKey : portalSlots[dir / 2]?.key; // (the one beyond a neighbour is that neighbour's next)
+      if (portalSlots[dir] || !from || !portalNav) return;
+      const p = portalNav.next(from, Math.sign(dir)),
+        free = () => [-2, -1, 1, 2].forEach(d => portalSlots[d] === sl && (portalSlots[d] = null)); // (a crossing moves slots)
       if (!p) return;
       const sl = { key: null, ready: false, dead: false, world: null, sky: null, fog: null, fogColor: null };
       portalSlots[dir] = sl;
@@ -1613,8 +1614,7 @@ export function stage(canvas, Controls) {
           if (sl.dead || !g) {
             if (g) disposeTree(g);
             disposeTree(built);
-            if (portalSlots[dir] === sl) portalSlots[dir] = null;
-            return;
+            return free();
           }
           built.add(g);
           built.userData.landGroup = g;
@@ -1626,7 +1626,7 @@ export function stage(canvas, Controls) {
           sl.ready = true;
         })
         .catch(() => {
-          setTimeout(() => portalSlots[dir] === sl && (portalSlots[dir] = null), 5000); /* tried again only after a while */
+          setTimeout(free, 5000); /* tried again only after a while */
         });
     },
     get: dir => portalSlots[dir],
@@ -1654,9 +1654,8 @@ export function stage(canvas, Controls) {
         world && sky && curKey
           ? { key: curKey, ready: true, dead: false, world, sky, fog: scene.fog, fogColor: curFogColor?.clone(), inK: 1 }
           : null;
-      dropSlot(-dir);
-      portalSlots[-dir] = prev;
-      portalSlots[dir] = null;
+      dropSlot(-2 * dir);
+      Object.assign(portalSlots, { [-2 * dir]: portalSlots[-dir], [-dir]: prev, [dir]: portalSlots[2 * dir], [2 * dir]: null });
       curKey = tgt.key;
       world = tgt.world;
       sky = tgt.sky;
@@ -3089,9 +3088,8 @@ export function stage(canvas, Controls) {
       renderer.render(scene, cam);
     }
   };
-  api.world = () => world;
-  api.strip = strip; // local tests
-  api.camera = cam;
+  // (strip, camera, ctl: local tests)
+  Object.assign(api, { world: () => world, strip, camera: cam, ctl });
   api.orbitTo = (az, el, dist) => {
     const t = ctl.target;
     cam.position.set(t.x + Math.sin(az) * Math.cos(el) * dist, t.y + Math.sin(el) * dist, t.z + Math.cos(az) * Math.cos(el) * dist);

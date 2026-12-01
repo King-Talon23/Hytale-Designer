@@ -12,7 +12,21 @@ const DIST = path.join(SITE, 'dist');
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(DIST, { recursive: true });
 
-// 1. Main app bundle (ESM with code-splitting for lazy animate.js; ../dev/* stays external for local ?devzip)
+// 1. Terrain worker bundle, content-hashed like the rest (a fixed name was once cached for a year by /dist/*, so browsers kept an old
+// worker beside a new page). The main bundle is told its name (TERRAIN_WORKER, see terrain.js)
+const workerRes = await esbuild.build({
+  entryPoints: [path.join(SITE, 'app/terrain-worker.js')],
+  outdir: DIST,
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  target: ['es2022'],
+  entryNames: '[name]-[hash]',
+  metafile: true,
+});
+const workerName = path.basename(Object.keys(workerRes.metafile.outputs).find(k => k.endsWith('.js')));
+
+// 2. Main app bundle (ESM with code-splitting for lazy animate.js; ../dev/* stays external for local ?devzip)
 const appRes = await esbuild.build({
   entryPoints: [path.join(SITE, 'app/main.js')],
   outdir: DIST,
@@ -25,16 +39,7 @@ const appRes = await esbuild.build({
   chunkNames: 'chunks/[name]-[hash]',
   external: ['../dev/*'],
   metafile: true,
-});
-
-// 2. Terrain worker bundle (fixed filename in dist/ so new URL('./terrain-worker.js', import.meta.url) resolves identically!)
-await esbuild.build({
-  entryPoints: [path.join(SITE, 'app/terrain-worker.js')],
-  outfile: path.join(DIST, 'terrain-worker.js'),
-  bundle: true,
-  minify: true,
-  format: 'esm',
-  target: ['es2022'],
+  define: { TERRAIN_WORKER: JSON.stringify('./' + workerName) },
 });
 
 // 3. Tiny synchronous frame-1 shell boot script (IIFE, content-hashed)

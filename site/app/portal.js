@@ -223,36 +223,40 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
   const sm = v => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
   const blendBiomes = () => {
     if (!portals) return;
-    const prev = portals.get(-1)?.ready ? portals.get(-1) : null,
-      next = portals.get(1)?.ready ? portals.get(1) : null,
-      hide = !world || !!world.userData.isFalling?.() || !!portals.inWave?.();
-    // where each neighbour's land starts (scene units along the lane, from the lane's middle): its border, or on its way there
-    const far = scene.fog ? scene.fog.far : END_SPAN * 4,
-      edge = (sl, dir) => {
-        if (!hide) sl.inK = Math.min(1, (sl.inK || 0) + lastDt / SWEEP);
-        return END_HALF + Math.max(0, far - dir * P[1] - END_HALF) * (1 - sm(sl.inK || 0));
-      },
-      eNext = next ? edge(next, 1) : 0,
-      ePrev = prev ? edge(prev, -1) : 0;
-    if (world) setClip(world, prev && !hide ? -ePrev : -1e9, next && !hide ? eNext : 1e9, 0, seedZ, END_BAND);
-    const fNext = !hide && next ? sm((P[1] - (END_HALF - END_BAND * 0.5)) / END_BAND) : 0,
-      fPrev = !hide && prev ? sm((-P[1] - (END_HALF - END_BAND * 0.5)) / END_BAND) : 0;
-    for (const [dir, sl, f] of [
-      [-1, prev, fPrev],
-      [1, next, fNext],
-    ]) {
-      if (!sl) continue;
-      if (hide) {
+    const hide = !world || !!world.userData.isFalling?.() || !!portals.inWave?.(),
+      far = scene.fog ? scene.fog.far : END_SPAN * 4,
+      L = {},
+      E = {};
+    // the lands in sight down the lane: each neighbour (d -1, 1), and the biome beyond it (-2, 2) once that neighbour stands.
+    // E: where each one's land starts (scene units along the lane, from the lane's middle): its border, or on its way there
+    for (const d of [-1, 1, -2, 2]) {
+      const sl = portals.get(d);
+      if (!sl?.ready || (d % 2 === 0 && !L[d / 2])) continue;
+      const at = END_HALF + (Math.abs(d) - 1) * END_SPAN;
+      if (!hide) sl.inK = Math.min(1, (sl.inK || 0) + lastDt / SWEEP);
+      L[d] = sl;
+      E[d] = at + Math.max(0, far - Math.sign(d) * P[1] - at) * (1 - sm(sl.inK || 0));
+    }
+    if (world) setClip(world, L[-1] && !hide ? -E[-1] : -1e9, L[1] && !hide ? E[1] : 1e9, 0, seedZ, END_BAND);
+    const fNext = !hide && L[1] ? sm((P[1] - (END_HALF - END_BAND * 0.5)) / END_BAND) : 0,
+      fPrev = !hide && L[-1] ? sm((-P[1] - (END_HALF - END_BAND * 0.5)) / END_BAND) : 0;
+    for (const d of [-2, -1, 1, 2]) {
+      const sl = portals.get(d),
+        f = d === 1 ? fNext : d === -1 ? fPrev : 0;
+      if (!sl?.ready) continue;
+      if (hide || !L[d]) {
         if (sl.world.parent) scene.remove(sl.world);
         if (sl.sky.parent) scene.remove(sl.sky);
         continue;
       }
       if (!sl.world.parent) scene.add(sl.world);
-      sl.world.position.set(-P[0], 0, -P[1] + dir * END_SPAN);
+      sl.world.position.set(-P[0], 0, -P[1] + d * END_SPAN);
       sl.world.updateMatrixWorld();
       portals.syncNear?.(world, sl.world);
       if (scene.fog) portals.cull?.(sl.world, scene.fog.far);
-      setClip(sl.world, dir === 1 ? eNext : -1e9, dir === -1 ? -ePrev : 1e9, dir * END_SPAN, seedZ, END_BAND);
+      // from its own border out to the next biome's, or to the haze
+      const out = L[2 * d] ? E[2 * d] : 1e9;
+      setClip(sl.world, d > 0 ? E[d] : -out, d > 0 ? out : -E[d], d * END_SPAN, seedZ, END_BAND);
       if (f > 0.002) {
         if (!sl.sky.parent) scene.add(sl.sky);
         sl.sky.renderOrder = -1;
@@ -262,8 +266,8 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
     const baseFog = portals.fogColor?.();
     if (!hide && scene.fog && baseFog) {
       scene.fog.color.copy(baseFog);
-      if (fNext > 0 && next?.fogColor) scene.fog.color.lerp(next.fogColor, fNext);
-      else if (fPrev > 0 && prev?.fogColor) scene.fog.color.lerp(prev.fogColor, fPrev);
+      if (fNext > 0 && L[1].fogColor) scene.fog.color.lerp(L[1].fogColor, fNext);
+      else if (fPrev > 0 && L[-1].fogColor) scene.fog.color.lerp(L[-1].fogColor, fPrev);
     }
   };
   return {
@@ -298,12 +302,14 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
       P[1] += vz * dt;
       // along the lane (z): seamlessly dither into the next/previous biome in the same zone (no end portals!)
       if (portals) {
-        // both neighbours are got ready as soon as this land stands (the one ahead first), so each shows on the horizon long
-        // before the character reaches it
+        // both neighbours are got ready as soon as this land stands (the one ahead first), then the biome beyond the one ahead: each
+        // stands on the horizon long before the character reaches it, and a border crossed brings nothing new into sight nearby
         if (world.userData.landGroup) {
-          const a = P[1] >= 0 ? 1 : -1;
+          const a = P[1] >= 0 ? 1 : -1,
+            done = d => !portals.get(d) || portals.get(d).ready;
           portals.prefetch(a);
-          if (!portals.get(a) || portals.get(a).ready) portals.prefetch(-a);
+          if (done(a)) portals.prefetch(-a);
+          if (done(a) && done(-a)) portals.prefetch(2 * a);
         }
         if (P[1] > END_HALF && portals.get(1)?.ready) {
           const nw = portals.cross(1);
@@ -414,7 +420,7 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
         // (the neighbour biomes' lands move over with it, or the two would no longer fit together at their border)
         const lands = [
           world,
-          ...[-1, 1]
+          ...[-2, -1, 1, 2]
             .map(d => portals?.get(d))
             .filter(sl => sl?.ready && sl.world.parent)
             .map(sl => sl.world),

@@ -301,7 +301,9 @@ function build({ tile, files: texts, patterns, opt }) {
     nameId = n => (idx.has(n) ? idx.get(n) : (idx.set(n, names.length), names.push(n), names.length - 1));
   nameId(tops(site.rim) ? site.rim : ground);
   nameId(under);
-  nameId(T.fill);
+  // the rock under a column's own layers. (Its place in names was once taken as 2: where the tile's rock is also its rim or under
+  // block there is no third name, and every deep cliff side was left out, the sky showing through the hills)
+  const FILL = nameId(T.fill);
   // one column of land, in the clearing's terms (heights from its surface), eased into the clearing's level near it.
   // far: deep in the haze, where each layer's plain block stands in for the patches its masks would make
   const border = strip && period ? { at: STRIP_END / 2, core: STRIP_BAND / 2 + 3, ease: 28 } : null;
@@ -420,8 +422,20 @@ function build({ tile, files: texts, patterns, opt }) {
   // the faces: a column's top, and its sides where a neighbour is lower (its top block's side, the blocks under it, then rock);
   // every face carries the middle of its column, so a change of place lifts each column whole
   const CH = 32, // the strip's stretches (blocks down the lane): the page draws only those the haze leaves in sight
-    F = new Faces(PER ? z => Math.max(0, Math.min(PER / CH - 1, Math.floor((z / BLOCK + PER / 2) / CH))) : part ? () => part.w : null),
-    FILL = 2;
+    F = new Faces(PER ? z => Math.max(0, Math.min(PER / CH - 1, Math.floor((z / BLOCK + PER / 2) / CH))) : part ? () => part.w : null);
+  // how high the land stands at a block, whichever ring holds it (the finest that reaches there); null past the last ring
+  const landAt = (x, z) => {
+    for (const G of grids) {
+      if (Math.abs(x) > G.E - 0.5 || (!PER && Math.abs(z) > G.EZ - 0.5)) continue;
+      const i = Math.floor((x + G.E) / G.s),
+        j0 = Math.floor((z + G.EZ) / G.s),
+        j = PER ? ((j0 % G.nz) + G.nz) % G.nz : j0,
+        v = G.H[j * G.nx + i];
+      // (a column another worker's share holds is worked out here as that worker does)
+      return v !== NONE ? v : column(Math.round(-G.E + i * G.s + (G.s - 1) / 2), Math.round(-G.EZ + j * G.s + (G.s - 1) / 2), G.s >= 4)[0];
+    }
+    return null;
+  };
   for (const L of grids) {
     const { s, E, EZ, nx, nz, H, TOP, UND, UN, WL, WK } = L,
       at = (i, j) => {
@@ -486,7 +500,19 @@ function build({ tile, files: texts, patterns, opt }) {
             [0, -1, [cx1, z0], [cx0, z0], [0, 0, -1]],
           ]) {
             let hn = at(ii + di, j + dj);
-            if (hn === NONE) hn = s === 1 && ii + di >= 0 && j + dj >= 0 && ii + di < nx && j + dj < nz ? 0 : h - SKIRT; // the clearing, or the next ring
+            if (hn === NONE) {
+              if (s === 1 && !strip && ii + di >= 0 && j + dj >= 0 && ii + di < nx && j + dj < nz)
+                hn = 0; // the clearing
+              else {
+                // another ring's land: the side goes down to the lowest of its columns along this edge, as far as a cliff there is
+                // tall (a fixed depth left the sky showing under a steep hill that crossed from one ring into the next)
+                hn = h;
+                for (let q2 = 0; q2 < s; q2++) {
+                  const v = landAt(cx0 + 0.5 + (di ? (di > 0 ? s : -1) : q2), z0 + 0.5 + (dj ? (dj > 0 ? s : -1) : q2));
+                  hn = v === null ? h - SKIRT : Math.min(hn, v);
+                }
+              }
+            }
             if (hn >= h) continue;
             for (const [lo0, hi0, blk] of [
               [h - 1, h, TOP[kk]],

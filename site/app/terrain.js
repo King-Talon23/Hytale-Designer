@@ -25,7 +25,10 @@ let workers = [],
 const waiting = new Map();
 function ask(w, msg) {
   if (!workers[w]) {
-    const wk = new Worker(new URL('./terrain-worker.js', import.meta.url), { type: 'module' });
+    /* global TERRAIN_WORKER */
+    // (the built site names the worker's file by its contents: TERRAIN_WORKER, set by dev/tools/build.mjs)
+    const file = typeof TERRAIN_WORKER === 'string' ? TERRAIN_WORKER : './terrain-worker.js',
+      wk = new Worker(new URL(file, import.meta.url), { type: 'module' });
     wk.onmessage = e => {
       const q = waiting.get(e.data.id);
       waiting.delete(e.data.id);
@@ -164,7 +167,11 @@ export async function land(data, { parts, water, lava, renderer, clipU = null })
         p = await parts(name).catch(() => null);
       if (p && Array.isArray(p[0].mat)) mat = kind === 'top' ? p[+v % p.length].mat[2] : p[0].mat[0];
     }
-    if (!mat) continue;
+    if (!mat) {
+      // (never left out silently: a block with no material once left every deep cliff side out, and the sky showed through)
+      console.warn('land: no material for', k);
+      continue;
+    }
     await breathe();
     const pos = new THREE.BufferAttribute(f.pos, 4, true),
       uv = new THREE.Float16BufferAttribute(f.uv, 2),
