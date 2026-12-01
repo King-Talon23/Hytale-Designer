@@ -4,7 +4,7 @@ import { TransformControls } from '../vendor/TransformControls.js';
 import * as game from './game.js';
 import { FIELDS } from './game.js';
 import { BLOCKS, SET_PIECES } from './scene-data.js';
-import { loose, refsOf } from './worldgen.js';
+import { loose, refsOf, STRIP_END } from './worldgen.js';
 import { waveMat as makeWaveMat, WAVE_LAG } from './wave.js';
 import {
   plan as planLand,
@@ -1517,7 +1517,7 @@ export function stage(canvas, Controls) {
   // opening the page: the haze starts close round the character and draws back once the land is ready, so the land comes out of the
   // mist instead of popping in. at: when it started drawing back (null while the land is still being worked out)
   let hazeIn = null;
-  const HAZE_IN = [44, 120], // the haze's near and far (blocks) while the land is on its way
+  const HAZE_IN = [40, 88], // the haze's near and far (blocks) while the land is on its way
     HAZE_MS = 1100;
   function hazeStep(now) {
     if (!hazeIn || hazeIn.at == null || !scene.fog) return;
@@ -1574,7 +1574,7 @@ export function stage(canvas, Controls) {
     clearAt = 1.7,
     curKey = null,
     portalNav = null;
-  const portalSlots = {}; // the biomes down the lane: -1, 1 the neighbours, -2, 2 the ones beyond them
+  const portalSlots = {}; // the biomes down the lane: -1, 1 the neighbours, -2, 2 the ones beyond them, 3 (or -3) the next, not yet in sight
   const makeSkyFog = bd => buildSkyFog(bd, LAND_EDGE * BLOCK * 1.2, LAND_EDGE * BLOCK * 0.22, LAND_EDGE * BLOCK * 0.96);
   let curFogColor = null;
   const dropSlot = dir => {
@@ -1582,30 +1582,26 @@ export function stage(canvas, Controls) {
     if (!sl) return;
     sl.dead = true;
     portalSlots[dir] = null;
-    if (sl.sky) {
-      scene.remove(sl.sky);
-      sl.sky.geometry.dispose();
-      sl.sky.material.dispose();
-    }
+    dropSky(sl.sky);
     if (sl.world) {
       scene.remove(sl.world);
       disposeTree(sl.world);
     }
   };
   const clearPortalSlots = () => {
-    for (const d of [-2, -1, 1, 2]) dropSlot(d);
+    for (const d of [-3, -2, -1, 1, 2, 3]) dropSlot(d);
     if (scene.fog && curFogColor) scene.fog.color.copy(curFogColor);
   };
   const portals = {
     prefetch(dir) {
-      const from = dir % 2 ? curKey : portalSlots[dir / 2]?.key; // (the one beyond a neighbour is that neighbour's next)
+      const from = dir * dir === 1 ? curKey : portalSlots[dir - Math.sign(dir)]?.key; // (each one is the next of the one before it)
       if (portalSlots[dir] || !from || !portalNav) return;
       const p = portalNav.next(from, Math.sign(dir)),
-        free = () => [-2, -1, 1, 2].forEach(d => portalSlots[d] === sl && (portalSlots[d] = null)); // (a crossing moves slots)
+        free = () => [-3, -2, -1, 1, 2, 3].forEach(d => portalSlots[d] === sl && (portalSlots[d] = null)); // (a crossing moves slots)
       if (!p) return;
       const sl = { key: null, ready: false, dead: false, world: null, sky: null, fog: null, fogColor: null };
       portalSlots[dir] = sl;
-      Promise.resolve(p)
+      sl.done = Promise.resolve(p)
         .then(async sp => {
           if (sl.dead || !sp) return;
           sl.key = sp.key;
@@ -1619,15 +1615,9 @@ export function stage(canvas, Controls) {
           built.add(g);
           built.userData.landGroup = g;
           const sf = makeSkyFog(sp.sky);
-          sl.world = built;
-          sl.sky = sf.sky;
-          sl.fog = sf.fog;
-          sl.fogColor = sf.fogColor;
-          sl.ready = true;
+          Object.assign(sl, { world: built, sky: sf.sky, fog: sf.fog, fogColor: sf.fogColor, ready: true });
         })
-        .catch(() => {
-          setTimeout(free, 5000); /* tried again only after a while */
-        });
+        .catch(() => void setTimeout(free, 5000)); /* tried again only after a while */
     },
     get: dir => portalSlots[dir],
     drop: dir => dropSlot(dir),
@@ -1650,23 +1640,19 @@ export function stage(canvas, Controls) {
       const tgt = portalSlots[dir];
       if (!tgt?.ready) return null;
       waveEnd();
-      const prev =
-        world && sky && curKey
-          ? { key: curKey, ready: true, dead: false, world, sky, fog: scene.fog, fogColor: curFogColor?.clone(), inK: 1 }
-          : null;
-      dropSlot(-2 * dir);
-      Object.assign(portalSlots, { [-2 * dir]: portalSlots[-dir], [-dir]: prev, [dir]: portalSlots[2 * dir], [2 * dir]: null });
-      curKey = tgt.key;
-      world = tgt.world;
-      sky = tgt.sky;
+      const here = { key: curKey, ready: true, dead: false, world, sky, fog: scene.fog, fogColor: curFogColor?.clone(), inK: 1 },
+        prev = world && sky && curKey ? here : null;
+      for (const k of [-2, -3]) dropSlot(k * dir);
+      // (each slot takes the biome one further on; the one left behind is this land)
+      for (const k of [-2, -1, 1, 2, 3]) portalSlots[k * dir] = k === -1 ? prev : portalSlots[(k + 1) * dir] || null;
+      [curKey, world, sky] = [tgt.key, tgt.world, tgt.sky];
       curFogColor = tgt.fogColor?.clone() || tgt.fog.color.clone();
       scene.fog = tgt.fog;
       if (!sky.parent) scene.add(sky);
       sky.renderOrder = -2;
       sky.material.opacity = 1;
       if (!world.parent) scene.add(world);
-      world.userData.avoid = pendingRects;
-      world.userData.clear = clearAt;
+      Object.assign(world.userData, { avoid: pendingRects, clear: clearAt });
       groundRects();
       readyToLeave();
       portalNav?.onCross?.(curKey);
@@ -3099,7 +3085,7 @@ export function stage(canvas, Controls) {
   const waveMat = (m, inside, lc, dz = 0) => makeWaveMat(m, inside, lc, dz, REV);
   // skip: a part left out (a world's land, which runs on the land's clock)
   const waveCopies = new WeakMap();
-  const dress = (root, inside, lc = false, skip = null) => {
+  const dress = (root, inside, lc = false, skip = null, off = 0) => {
     // the copies are kept with their material from change to change (their shaders ready); returned: the ones made new this time.
     // A strip land copy gets its own copy of the material, holding its place down the lane
     const copies = new Map(),
@@ -3113,7 +3099,7 @@ export function stage(canvas, Controls) {
       walk = o => {
         if (!o || o === skip) return;
         if (o.isMesh && o.material) {
-          const dz = o.userData.landDz || 0;
+          const dz = (o.userData.landDz || 0) + off; // (off: a neighbour biome's place down the lane)
           o.userData.waveOwn = o.material;
           o.material = Array.isArray(o.material) ? o.material.map(m => copy(m, dz, lc)) : copy(o.material, dz, lc);
         }
@@ -3240,6 +3226,7 @@ export function stage(canvas, Controls) {
     const startWave = () => {
       if (!goWave) return;
       const oldLand = oldWorld?.userData.landGroup;
+      if (oldWorld?.userData.clip) oldWorld.userData.clip.min.value = -(oldWorld.userData.clip.max.value = 1e9); // (it leaves whole)
       wave = { old: oldWorld, oldSky, grid: !oldSky, dressed: [], at: null, landAt: null, newWorld: world };
       wave.dressed.push(
         [oldWorld, dress(oldWorld, false, false, oldLand)],
@@ -3269,13 +3256,26 @@ export function stage(canvas, Controls) {
       world = built;
       strip.attach(world.userData.strip ? world : null);
       scene.add(world);
-      world.userData.avoid = pendingRects;
-      world.userData.clear = clearAt;
+      Object.assign(world.userData, { avoid: pendingRects, clear: clearAt });
       groundRects();
-      // the land joins when it is ready: during a change of place it rises on its own clock from then, after the plain
-      built.userData.landReady?.then(g => {
+      // the neighbour biomes are worked out alongside, so they come with the land and not after it: a change of place holds the
+      // land's rise for them and they rise in the same wave; opening the page shows the land at once in the close haze, which draws
+      // back only when they stand. nb: both and the one beyond the next stand (or there is none there), or 5 s have gone since the land was ready
+      const land = built.userData.landReady,
+        sides = () => [-1, 1, 2].map(d => [d, portalSlots[d]]).filter(e => e[1]?.ready && world === built),
+        got = d => (
+          portals.prefetch(d), portalSlots[d] ? portalSlots[d].ready : !!portalNav && (d < 2 || !portalSlots[1] || !!portalSlots[1].key)
+        );
+      const nb = (async () => {
+        const t = (await land) && built.userData.strip ? performance.now() : 0;
+        while (world === built && performance.now() - t < 5000 && !(got(1) & got(-1) & got(2))) await new Promise(r => setTimeout(r, 50));
+      })();
+      (goWave ? nb.then(() => land) : land)?.then(g => {
         const now = wave?.newWorld === built;
-        if (hazeIn?.world === built) hazeIn.at = performance.now();
+        nb.then(() => {
+          if (hazeIn?.world === built) hazeIn.at = performance.now();
+          if (!now) for (const e of sides()) e[1].inK = 1;
+        });
         if (g && world === built) {
           if (g.userData.fallback) strip.attach(null);
           g.visible = !built.userData.isFalling?.();
@@ -3285,6 +3285,11 @@ export function stage(canvas, Controls) {
             const made = dress(g, true, true);
             wave.dressed.push([g, made]);
             if (made.size) renderer.compile(g, cam, scene);
+            for (const [d, sl] of sides())
+              wave.dressed.push([
+                Object.assign(sl, { inK: 1, waved: true }).world,
+                dress(sl.world, true, true, null, d * STRIP_END * BLOCK),
+              ]);
           }
         } else if (g) disposeTree(g);
         if (g && !now && world === built) readyToLeave();

@@ -10,7 +10,9 @@ export const WAVE_LAG = 0.12; // the new block starts this much after the old on
 // lc: the land's own clock (REV.lt), which starts when the new land is ready, so a land still being worked out never holds up the plain
 export const waveMat = (m, inside, lc, dz, REV) => {
   const c = m.clone(),
-    own = 'ownCompile' in m.userData ? m.userData.ownCompile : m.userData.billboard || m.userData.nearPlant ? m.onBeforeCompile : null;
+    // (a strip material cut at its biome borders, terrain.js ditherMat, keeps that cut: the neighbour biomes rise in the same wave)
+    cut = !!m.userData.dither,
+    own = cut || m.userData.billboard || m.userData.nearPlant ? m.onBeforeCompile : null;
   c.defines = { ...(c.defines || {}), [inside ? 'WAVE_IN' : 'WAVE_OUT']: '', ...(lc ? { WAVE_LC: '' } : {}) };
   c.onBeforeCompile = (sh, r) => {
     own?.call(m, sh, r);
@@ -26,7 +28,7 @@ export const waveMat = (m, inside, lc, dz, REV) => {
     });
     sh.vertexShader =
       'uniform float uWaveT; uniform float uLandT; uniform float uLandDz; uniform float uWaveSpread; uniform float uWaveEdge; uniform float uWaveDur; uniform float uLandEdge; uniform float uLandExtra;\n' +
-      '#ifndef USE_INSTANCING\nattribute vec2 landC;\n#endif\n' +
+      (cut ? '' : '#ifndef USE_INSTANCING\nattribute vec2 landC;\n#endif\n') +
       sh.vertexShader.replace(
         '#include <begin_vertex>',
         [

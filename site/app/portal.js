@@ -223,7 +223,9 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
   const sm = v => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
   const blendBiomes = () => {
     if (!portals) return;
-    const hide = !world || !!world.userData.isFalling?.() || !!portals.inWave?.(),
+    // (during a change of place only the neighbours that rise in its wave show: sl.waved, figure.js setBackdrop)
+    const inWave = !!portals.inWave?.(),
+      hide = !world || !!world.userData.isFalling?.(),
       far = scene.fog ? scene.fog.far : END_SPAN * 4,
       L = {},
       E = {};
@@ -231,12 +233,14 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
     // E: where each one's land starts (scene units along the lane, from the lane's middle): its border, or on its way there
     for (const d of [-1, 1, -2, 2]) {
       const sl = portals.get(d);
-      if (!sl?.ready || (d % 2 === 0 && !L[d / 2])) continue;
+      if (!sl?.ready || (inWave && !sl.waved) || (d % 2 === 0 && !L[d / 2])) continue;
       const at = END_HALF + (Math.abs(d) - 1) * END_SPAN;
       if (!hide) sl.inK = Math.min(1, (sl.inK || 0) + lastDt / SWEEP);
       L[d] = sl;
       E[d] = at + Math.max(0, far - Math.sign(d) * P[1] - at) * (1 - sm(sl.inK || 0));
     }
+    // (one got ready out of sight, 3 biomes off, is simply there when a crossing brings it into sight)
+    for (const d of [-3, 3]) if (portals.get(d)?.ready) portals.get(d).inK = 1;
     if (world) setClip(world, L[-1] && !hide ? -E[-1] : -1e9, L[1] && !hide ? E[1] : 1e9, 0, seedZ, END_BAND);
     const fNext = !hide && L[1] ? sm((P[1] - (END_HALF - END_BAND * 0.5)) / END_BAND) : 0,
       fPrev = !hide && L[-1] ? sm((-P[1] - (END_HALF - END_BAND * 0.5)) / END_BAND) : 0;
@@ -310,6 +314,8 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
           portals.prefetch(a);
           if (done(a)) portals.prefetch(-a);
           if (done(a) && done(-a)) portals.prefetch(2 * a);
+          // (and the one after that, kept ready out of sight: at the next border it is the far one, in place at once)
+          if (done(a) && done(-a) && done(2 * a)) portals.prefetch(3 * a);
         }
         if (P[1] > END_HALF && portals.get(1)?.ready) {
           const nw = portals.cross(1);
