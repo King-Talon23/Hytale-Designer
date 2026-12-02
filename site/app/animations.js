@@ -134,6 +134,14 @@ export function createAnimations(app) {
   }
   // st.lift: tall moves aim the view higher, moves near the floor aim lower so they clear the buttons under the view
   // the speed each move plays at in game (Server/Models/Human/Player.json, AnimationSets); everything else plays at 1
+  // the animal's own move under a rider, for the ones the rider has no move for (its jump); animals without it keep their stride
+  async function animalAnim(n, speed = 1, hold = false) {
+    const kind = mountOn,
+      a = kind && (await game.json(game.common(MOUNTS[kind].anims + n + '.blockyanim')).catch(() => null));
+    if (!a || mountOn !== kind || !app.st) return;
+    app.st.mountAnim.set(a, speed);
+    app.st.mountAnim.once = hold;
+  }
   const GAME_SPEED = {
     'Default/Idle': 0.3,
     'Default/Run': 0.9,
@@ -170,7 +178,8 @@ export function createAnimations(app) {
     'Flavor/Sit_Ground': 0.5,
   };
   let playSeq = 0; // a newer move cancels one still loading, so two never mix (one's camera with the other's height)
-  async function playAnim(g, n, speed = 1, once = false) {
+  // exact: play at this very speed, not the move's usual one, and stay on the last frame (a jump taken with the keys)
+  async function playAnim(g, n, speed = 1, once = false, exact = false) {
     clearTimeout(onceT);
     if (!walk.on) app.st.face(walk.keepYaw ? app.st.facing() : 0);
     walk.keepYaw = false;
@@ -250,7 +259,8 @@ export function createAnimations(app) {
       );
       /* a swimmer is in the water at once, not floating up from the lake bed */ playing = { group: g, name: n };
       const gs = GAME_SPEED[g + '/' + n];
-      app.st.anim.set(a, gs ?? speed);
+      app.st.anim.set(a, exact ? speed : (gs ?? speed));
+      app.st.anim.once = exact;
       if (once) {
         const still = fig.motionOf(g, n) && app.st.anim.still,
           ms = still ? 1700 : (Math.max(1, a.duration || 60) / 60 / speed) * 1000 + (a.holdLastKeyframe ? 700 : 0) + 250;
@@ -517,6 +527,7 @@ export function createAnimations(app) {
       return onceT;
     },
     setMount,
+    animalAnim,
     setPropsKey,
     playAnim,
     animLabel,

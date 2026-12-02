@@ -500,59 +500,7 @@ function faceShape(m, stretch, uvOff) {
   }
   m.userData.shaped = !!(stretch || uvOff);
 }
-// Moves that carry the player across the ground in game (walk, run, dash, roll, swim, fly ...). The animation files only hold the
-// body motion, so the stage shows the travel itself: the ground slides under the figure, in units a second ([sideways, forward]).
-const STILL = new Set(['Poses', 'Emote', 'Taunt', 'Flavor', 'Expressions', 'Climb', 'Mantle']);
-export function motionOf(group, n) {
-  if (STILL.has(group) || /Idle|Look|Float|Sink|Step_|Interact|Death|Hurt|Wake|Fall|^Jump(_Crouch)?$|^Crouch$/.test(n)) return null;
-  const back = /Back(ward)?$/.test(n),
-    left = /_Left$/.test(n),
-    right = /_Right$/.test(n);
-  // exact in-game speeds (blocks/s * 64) from Server/Entity/MovementConfig/Default.json & Mount.json,
-  // Server/Item/Items/Glider/Template_Glider.json, and Server/Item/Block/FluidFX/Water.json
-  const mount = group === 'Mount' || /^Mount_/.test(n),
-    B = 64 * (mount ? 8 : 5.5),
-    FLY = 64 * 10.32,
-    WET = 0.6;
-  let s = /^Dash/.test(n)
-    ? 720
-    : /^Roll/.test(n)
-      ? 380
-      : /^Slide/.test(n)
-        ? 430
-        : /Sprint/.test(n)
-          ? B * (mount ? 1.65 : 1.273)
-          : /^Glide_Fast/.test(n)
-            ? 64 * 14
-            : /^Glide/.test(n)
-              ? 64 * 11
-              : /^Fly_Fast/.test(n)
-                ? FLY * 1.273
-                : /^Fly_Crouch/.test(n)
-                  ? FLY * 0.55
-                  : /^Fly/.test(n)
-                    ? FLY
-                    : /Run_Slow/.test(n)
-                      ? (B * 2) / 3
-                      : /Run/.test(n)
-                        ? B
-                        : /Crouch_Walk/.test(n)
-                          ? B * 0.55
-                          : /Walk/.test(n)
-                            ? B * 0.3
-                            : /^Jump_Far/.test(n)
-                              ? B * 1.273
-                              : /^Swim_(Dive_)?Fast/.test(n)
-                                ? B * 1.273 * WET
-                                : /^Swim(_Backward|_Dive|_Dive_Backward)?$/.test(n)
-                                  ? B * WET
-                                  : 0;
-  if (!s) return null;
-  // backward and strafe multipliers from Default.json / Mount.json (walk goes back and sideways at the same 0.3 rate)
-  if (back) s *= /Crouch_Walk|Fly_Crouch/.test(n) ? 0.4 / 0.55 : /Run|Fly|Glide|Swim/.test(n) ? 0.65 : /Walk/.test(n) ? 1 : 0.75;
-  else if (left || right) s *= /Run/.test(n) ? 0.8 : /Crouch_Walk/.test(n) ? 0.45 / 0.55 : 1;
-  return left ? [s, 0] : right ? [-s, 0] : [0, back ? -s : s];
-}
+export { motionOf } from './hymove.js';
 const BLEND = 0.28,
   HOLD = 1.4; // seconds to ease into a new move; seconds a one-shot move rests on its last frame before it replays
 export class Animator {
@@ -592,6 +540,7 @@ export class Animator {
     this.pt = 0;
     this.capture(instant);
     this.anim = anim;
+    this.once = false; // (set after: play to the end and stay there, as the game's jumps do)
     this.baseSpeed = speed;
     this.t = 0;
     this.held = 0;
@@ -644,7 +593,8 @@ export class Animator {
       const end = this.duration;
       if (this.t < end) this.t += dt * 60 * this.speed * (this.baseSpeed || 1);
       if (this.t >= end) {
-        if (!A.holdLastKeyframe) this.t %= end;
+        if (this.once) this.t = end;
+        else if (!A.holdLastKeyframe) this.t %= end;
         else {
           this.t = end;
           this.held += dt;
@@ -1730,6 +1680,8 @@ export function stage(canvas, Controls) {
     FALL_V = Math.sqrt(2 * FALL_D * FALL_G);
   let jumpH = 0,
     jumpAt = 0,
+    driven = null,
+    stepCb = null,
     fallOn = false,
     fallT = 0;
   function airStep(dt) {
@@ -1765,7 +1717,13 @@ export function stage(canvas, Controls) {
       }
     }
     disc.visible = disc.userData.on !== false && fell == null;
-    if (figure && (jumpH || jumpAt)) {
+    if (figure && driven) {
+      seatAt();
+      figure.position.y += driven.h;
+      if (mountRoot) mountRoot.position.y = driven.h;
+      disc.scale.setScalar(1 - 0.45 * Math.min(1, driven.h / 40));
+      jumpAt = driven.h ? 0.02 : 0; // (so the shadow is put back by the lines below when the drive ends in the air)
+    } else if (figure && (jumpH || jumpAt)) {
       const p = anim.anim && anim.playing && !anim.resting ? (anim.t % Math.max(1, anim.duration)) / Math.max(1, anim.duration) : 0,
         h = jumpH * Math.sin(Math.PI * p);
       jumpAt = h;
@@ -1784,10 +1742,15 @@ export function stage(canvas, Controls) {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       yawAt += d * (1 - Math.exp(-dt * 12));
       if (figure) figure.rotation.y = yawAt;
+      if (mountRoot && (driven || mountRoot.rotation.y)) seatAt();
     }
     const v = anim.velocity;
-    want.set(v ? v[0] : 0, v ? v[1] : 0).rotateAround(O2, -yawAt);
-    vel.lerp(want, 1 - Math.exp(-dt * 9));
+    // driven: the keys move the character with the game's own movement (walk.js, hymove.js); else the playing move carries it
+    if (driven) vel.set(driven.x, driven.z);
+    else {
+      want.set(v ? v[0] : 0, v ? v[1] : 0).rotateAround(O2, -yawAt);
+      vel.lerp(want, 1 - Math.exp(-dt * 9));
+    }
     // the clearing's floor slides with the move (a horse needs more room round it than a person)
     if (world) {
       world.userData.cam = cam.position;
@@ -1811,8 +1774,8 @@ export function stage(canvas, Controls) {
         rs.forEach((r, i) => near.uNearRects.value[i].set(r[0], r[1], r[2], r[3]));
         near.uNearRectN.value = rs.length;
       }
-      let mx = anim.move ? -vel.x * dt : 0,
-        mz = anim.move ? -vel.y * dt : 0;
+      let mx = anim.move || driven ? -vel.x * dt : 0,
+        mz = anim.move || driven ? -vel.y * dt : 0;
       if (world.userData.strip) {
         strip.step(dt, -mx / (dt || 1), -mz / (dt || 1));
         mx = mz = 0;
@@ -1921,6 +1884,7 @@ export function stage(canvas, Controls) {
     }
     /* the near plane moves out with the camera: depth stays sharp, so close layers (coat over shirt) don't flicker when zoomed out */ const dt =
       Math.min(0.1, (now - last) / 1000 || 0);
+    stepCb?.(dt);
     anim.update(dt);
     mountAnim.playing = anim.playing;
     mountAnim.update(dt);
@@ -1932,7 +1896,10 @@ export function stage(canvas, Controls) {
     facing();
     last = now;
     strip.before();
+    const camY = cam.position.y;
+    if (driven) cam.position.y += driven.h; // the camera goes up with a jump, as the game's does
     renderer.render(scene, cam);
+    cam.position.y = camY;
   })(last);
   const ray = new THREE.Raycaster(),
     ndc = new THREE.Vector2();
@@ -2398,7 +2365,12 @@ export function stage(canvas, Controls) {
   const seatAt = () => {
     if (!figure) return;
     const k = anim.blend < 1 ? anim.blend * anim.blend * (3 - 2 * anim.blend) : 1;
-    figure.position.set(0, (seat ? seat[1] : 0) + hoverAt + perchFrom + (perchY - perchFrom) * k, seat ? seat[2] : 0);
+    const sz = seat ? seat[2] : 0;
+    figure.position.set(sz * Math.sin(yawAt), (seat ? seat[1] : 0) + hoverAt + perchFrom + (perchY - perchFrom) * k, sz * Math.cos(yawAt));
+    if (mountRoot) {
+      mountRoot.rotation.y = yawAt; // the animal turns with its rider
+      mountRoot.position.y = 0;
+    }
     figure.rotation.x = pitchAt;
     figure.rotation.y = yawAt;
     if (pitchAt) {
@@ -2754,6 +2726,14 @@ export function stage(canvas, Controls) {
       if (now) yawAt = yawTo;
     },
     facing: () => yawTo,
+    // the keys' movement: { x, z } ground speed and h height, in scene units (walk.js); null hands the ground back to the moves
+    drive: d => {
+      if (!d && driven && mountRoot) mountRoot.position.y = 0;
+      driven = d || null;
+    },
+    onStep: f => {
+      stepCb = f;
+    },
     onion,
     boneGizmo,
     twinTexel,

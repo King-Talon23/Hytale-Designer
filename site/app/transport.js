@@ -87,6 +87,7 @@ export function createTransport(app) {
           bar.seek(Math.round(app.st.anim.t) + (e.key === '.' ? 1 : -1));
         } else if (
           e.key === ' ' &&
+          !app.walkJumps?.() &&
           (e.target.matches?.('input[type=range]') || !e.target.closest?.('button,input,select,label,[role=button]'))
         ) {
           e.preventDefault();
