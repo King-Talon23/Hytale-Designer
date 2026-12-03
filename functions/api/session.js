@@ -22,22 +22,22 @@ export async function onRequestPost({ request, env }) {
   const okRedirect = [SITE + '/auth/callback', new URL(request.url).origin + '/auth/callback'];
   if (
     typeof code !== 'string' ||
-    !/^[\w.~-]{1,4096}$/.test(code) ||
+    !/^[\w.~:+/=-]{1,4096}$/.test(code) ||
     typeof verifier !== 'string' ||
     !/^[\w~.-]{43,128}$/.test(verifier) ||
     !okRedirect.includes(redirect)
   )
     return json({ error: AGAIN }, 400);
+  // confidential clients use HTTP Basic (client_secret_basic) without client_id in the body; public clients send client_id in the body
+  const secret = typeof env.HYTALE_CLIENT_SECRET === 'string' && env.HYTALE_CLIENT_SECRET ? env.HYTALE_CLIENT_SECRET : null;
+  const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  const params = { grant_type: 'authorization_code', code, redirect_uri: redirect, code_verifier: verifier };
+  if (secret) headers.Authorization = 'Basic ' + btoa(HYTALE_CLIENT_ID + ':' + secret);
+  else params.client_id = HYTALE_CLIENT_ID;
   const t = await fetch(ISSUER + '/oauth2/token', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'authorization_code',
-      code,
-      redirect_uri: redirect,
-      code_verifier: verifier,
-      client_id: HYTALE_CLIENT_ID,
-    }),
+    headers,
+    body: new URLSearchParams(params),
   });
   const tokens = await t.json().catch(() => null);
   if (!t.ok || !tokens || typeof tokens.access_token !== 'string')

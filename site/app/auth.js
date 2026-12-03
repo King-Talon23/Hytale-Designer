@@ -64,7 +64,7 @@ export async function finish(query) {
     !saved ||
     typeof saved.verifier !== 'string' ||
     !code ||
-    !/^[\w.~-]{1,4096}$/.test(code) ||
+    !/^[\w.~:+/=-]{1,4096}$/.test(code) ||
     query.get('state') !== saved.state ||
     Date.now() - saved.at > 15 * 60000
   )
