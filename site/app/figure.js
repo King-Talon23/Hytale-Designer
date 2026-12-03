@@ -1525,7 +1525,10 @@ export function stage(canvas, Controls) {
     curKey = null,
     portalNav = null;
   const portalSlots = {}; // the biomes down the lane: -1, 1 the neighbours, -2, 2 the ones beyond them, 3 (or -3) the next, not yet in sight
-  const makeSkyFog = bd => buildSkyFog(bd, LAND_EDGE * BLOCK * 1.2, LAND_EDGE * BLOCK * 0.22, LAND_EDGE * BLOCK * 0.96);
+  // fog ends just inside 2 biome lengths so a biome entering 2 ahead on a border crossing is always hidden in the haze
+  const FOG_NEAR = STRIP_END * 0.65,
+    FOG_FAR = STRIP_END * 1.85;
+  const makeSkyFog = bd => buildSkyFog(bd, LAND_EDGE * BLOCK * 1.2, FOG_NEAR * BLOCK, FOG_FAR * BLOCK);
   let curFogColor = null;
   const dropSlot = dir => {
     const sl = portalSlots[dir];
@@ -3283,7 +3286,7 @@ export function stage(canvas, Controls) {
     scene.fog = sf.fog;
     hazeIn = null;
     if (!goWave && !reduceMotion() && built?.userData.landReady && !built.userData.landGroup) {
-      hazeIn = { world: built, at: null, near: LAND_EDGE * 0.22, far: LAND_EDGE * 0.96 };
+      hazeIn = { world: built, at: null, near: FOG_NEAR, far: FOG_FAR };
       scene.fog.near = HAZE_IN[0] * BLOCK;
       scene.fog.far = HAZE_IN[1] * BLOCK;
     }
