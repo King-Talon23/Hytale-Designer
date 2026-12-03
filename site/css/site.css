@@ -3041,6 +3041,30 @@ dialog.wide {
 .skin:focus-within .cardmenu {
   opacity: 1;
 }
+body.locker-shift-del .skin .cardmenu.quickdel {
+  opacity: 1;
+  background: #6a2a25e6;
+  border-color: #c0695f;
+  color: transparent;
+}
+body.locker-shift-del .skin .cardmenu.quickdel::after {
+  content: '×';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #ffd7d1;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+}
+body.locker-shift-del .skin .cardmenu.quickdel:hover {
+  background: #9c3830;
+  border-color: #ff9c8f;
+}
+body.locker-shift-del .skin .cardmenu.quickdel:hover::after {
+  color: #fff;
+}
 /* star a skin: starred skins hang first in the in-game wardrobe */
 .skin .star {
   position: absolute;

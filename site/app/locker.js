@@ -260,6 +260,24 @@ export function createLocker(app) {
       inGame = worn && app.SHOWGAME && app.FOLDER.state === 'on' && !!app.FOLDER.mod;
     const menu =
       acts.filter(Boolean).length > 1 ? app.cardMenu(acts.filter(Boolean)) : null; /* card actions live in a ⋯ menu, as in file browsers */
+    if (kind === 'custom' && menu) {
+      const [b] = menu;
+      const openMenu = b.onclick;
+      b.classList.add('quickdel');
+      b.addEventListener('pointerenter', e => {
+        b.title = e.shiftKey ? 'Delete' : '';
+      });
+      b.onclick = e => {
+        if (e.shiftKey) {
+          e.stopPropagation();
+          document.querySelectorAll('.cardacts').forEach(x => (x.hidden = true));
+          document.querySelectorAll('.cardmenu').forEach(x => x.setAttribute('aria-expanded', 'false'));
+          removeSkin(rec);
+          return;
+        }
+        openMenu(e);
+      };
+    }
     return el(
       'div',
       {
@@ -842,6 +860,22 @@ export function createLocker(app) {
       say(`Saved "${r.name}"`);
     })();
   }
+
+  // holding Shift in the Locker turns each custom skin card's ⋯ button into a quick delete button
+  const setShiftDel = on => {
+    const active = on && app.tab === 'wardrobe' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
+    document.body.classList.toggle('locker-shift-del', active);
+  };
+  addEventListener('keydown', e => {
+    if (e.key === 'Shift') setShiftDel(true);
+  });
+  addEventListener('keyup', e => {
+    if (e.key === 'Shift') setShiftDel(false);
+  });
+  addEventListener('blur', () => setShiftDel(false));
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) setShiftDel(false);
+  });
 
   return { loadPub, canPublish, card, locked, panelWardrobe, refreshWard, liveRec, sayUndo, save, saveAs };
 }
