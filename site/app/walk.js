@@ -60,18 +60,31 @@ export function createWalk(app) {
     }
     const k = walk.keys,
       mounted = mover === movers.mount,
-      // Fixed world cardinal directions (independent of camera orbit):
-      // W = North (-Z), D = East (+X), S = South (+Z), A = West (-X).
-      mx = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0),
-      mz = (k.has('s') ? 1 : 0) - (k.has('w') ? 1 : 0),
-      moving = !!(mx || mz),
+      x = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0),
+      z = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0),
+      moving = !!(x || z),
       crouch = !mounted && k.has('c'),
       sprint = k.has('shift') && moving && !crouch,
-      L = Math.hypot(mx, mz) || 1,
-      fx = moving ? mx / L : 0,
-      fz = moving ? mz / L : -1,
+      c = app.st.camera.position,
+      t = app.st.target ? app.st.target() : { x: 0, z: 0 },
+      f = { x: (t.x ?? 0) - c.x, z: (t.z ?? 0) - c.z },
+      L = Math.hypot(f.x, f.z) || 1,
       jumps = mover.jumped;
-    mover.step(dt, { x: 0, z: moving ? 1 : 0, fx, fz, sprint, crouch, jump: k.has(' ') });
+    f.x /= L;
+    f.z /= L;
+    // 3rd-person camera-relative movement: W away from camera, S toward camera (facing it), A/D left/right.
+    const mx = f.x * z - f.z * x,
+      mz = f.z * z + f.x * x,
+      mL = Math.hypot(mx, mz) || 1;
+    mover.step(dt, {
+      x: 0,
+      z: moving ? 1 : 0,
+      fx: moving ? mx / mL : f.x,
+      fz: moving ? mz / mL : f.z,
+      sprint,
+      crouch,
+      jump: k.has(' '),
+    });
     app.st.drive({ x: mover.vx * U, z: mover.vz * U, h: mover.y * U });
     if (moving) app.st.face(Math.atan2(mx, mz));
     if (mover.jumped !== jumps) {
