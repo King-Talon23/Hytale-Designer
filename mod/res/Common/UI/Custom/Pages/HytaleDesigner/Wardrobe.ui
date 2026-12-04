@@ -189,6 +189,116 @@ $C.@PageOverlay {
         Anchor: (Left: 505, Top: 71, Width: 285, Height: 438);
         Background: (TexturePath: "Wardrobe_ShutR.png");
       }
+      Group #F1L {
+        Anchor: (Left: 231, Top: 71, Width: 256, Height: 453);
+        Background: (TexturePath: "Wardrobe_F1L.png");
+        Visible: false;
+      }
+      Group #F1R {
+        Anchor: (Left: 536, Top: 71, Width: 256, Height: 453);
+        Background: (TexturePath: "Wardrobe_F1R.png");
+        Visible: false;
+      }
+      Group #F2L {
+        Anchor: (Left: 234, Top: 71, Width: 182, Height: 465);
+        Background: (TexturePath: "Wardrobe_F2L.png");
+        Visible: false;
+      }
+      Group #F2R {
+        Anchor: (Left: 607, Top: 71, Width: 182, Height: 465);
+        Background: (TexturePath: "Wardrobe_F2R.png");
+        Visible: false;
+      }
+      Group #F3L {
+        Anchor: (Left: 240, Top: 71, Width: 84, Height: 470);
+        Background: (TexturePath: "Wardrobe_F3L.png");
+        Visible: false;
+      }
+      Group #F3R {
+        Anchor: (Left: 699, Top: 71, Width: 84, Height: 470);
+        Background: (TexturePath: "Wardrobe_F3R.png");
+        Visible: false;
+      }
+      Group #F4L {
+        Anchor: (Left: 189, Top: 71, Width: 83, Height: 471);
+        Background: (TexturePath: "Wardrobe_F4L.png");
+        Visible: false;
+      }
+      Group #F4R {
+        Anchor: (Left: 752, Top: 71, Width: 82, Height: 471);
+        Background: (TexturePath: "Wardrobe_F4R.png");
+        Visible: false;
+      }
+      Group #F5L {
+        Anchor: (Left: 124, Top: 71, Width: 153, Height: 469);
+        Background: (TexturePath: "Wardrobe_F5L.png");
+        Visible: false;
+      }
+      Group #F5R {
+        Anchor: (Left: 746, Top: 71, Width: 153, Height: 469);
+        Background: (TexturePath: "Wardrobe_F5R.png");
+        Visible: false;
+      }
+      Group #F6L {
+        Anchor: (Left: 78, Top: 71, Width: 202, Height: 465);
+        Background: (TexturePath: "Wardrobe_F6L.png");
+        Visible: false;
+      }
+      Group #F6R {
+        Anchor: (Left: 743, Top: 71, Width: 202, Height: 465);
+        Background: (TexturePath: "Wardrobe_F6R.png");
+        Visible: false;
+      }
+      Group #F7L {
+        Anchor: (Left: 44, Top: 71, Width: 237, Height: 461);
+        Background: (TexturePath: "Wardrobe_F7L.png");
+        Visible: false;
+      }
+      Group #F7R {
+        Anchor: (Left: 742, Top: 71, Width: 237, Height: 461);
+        Background: (TexturePath: "Wardrobe_F7R.png");
+        Visible: false;
+      }
+      Group #F8L {
+        Anchor: (Left: 22, Top: 71, Width: 260, Height: 456);
+        Background: (TexturePath: "Wardrobe_F8L.png");
+        Visible: false;
+      }
+      Group #F8R {
+        Anchor: (Left: 741, Top: 71, Width: 260, Height: 456);
+        Background: (TexturePath: "Wardrobe_F8R.png");
+        Visible: false;
+      }
+      Group #F9L {
+        Anchor: (Left: 11, Top: 71, Width: 271, Height: 453);
+        Background: (TexturePath: "Wardrobe_F9L.png");
+        Visible: false;
+      }
+      Group #F9R {
+        Anchor: (Left: 741, Top: 71, Width: 271, Height: 453);
+        Background: (TexturePath: "Wardrobe_F9R.png");
+        Visible: false;
+      }
+      Group #F10L {
+        Anchor: (Left: 5, Top: 71, Width: 277, Height: 451);
+        Background: (TexturePath: "Wardrobe_F10L.png");
+        Visible: false;
+      }
+      Group #F10R {
+        Anchor: (Left: 741, Top: 71, Width: 277, Height: 451);
+        Background: (TexturePath: "Wardrobe_F10R.png");
+        Visible: false;
+      }
+      Group #F11L {
+        Anchor: (Left: 2, Top: 71, Width: 280, Height: 449);
+        Background: (TexturePath: "Wardrobe_F11L.png");
+        Visible: false;
+      }
+      Group #F11R {
+        Anchor: (Left: 741, Top: 71, Width: 280, Height: 449);
+        Background: (TexturePath: "Wardrobe_F11R.png");
+        Visible: false;
+      }
       // @swing }
 
     }

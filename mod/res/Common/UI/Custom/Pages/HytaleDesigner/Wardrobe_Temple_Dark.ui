@@ -185,6 +185,116 @@ $C.@PageOverlay {
         Anchor: (Left: 568, Top: 80, Width: 284, Height: 405);
         Background: (TexturePath: "Wardrobe_Temple_Dark_ShutR.png");
       }
+      Group #F1L {
+        Anchor: (Left: 274, Top: 80, Width: 262, Height: 421);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F1L.png");
+        Visible: false;
+      }
+      Group #F1R {
+        Anchor: (Left: 596, Top: 80, Width: 262, Height: 421);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F1R.png");
+        Visible: false;
+      }
+      Group #F2L {
+        Anchor: (Left: 270, Top: 80, Width: 188, Height: 434);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F2L.png");
+        Visible: false;
+      }
+      Group #F2R {
+        Anchor: (Left: 674, Top: 80, Width: 188, Height: 433);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F2R.png");
+        Visible: false;
+      }
+      Group #F3L {
+        Anchor: (Left: 268, Top: 80, Width: 89, Height: 440);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F3L.png");
+        Visible: false;
+      }
+      Group #F3R {
+        Anchor: (Left: 775, Top: 80, Width: 89, Height: 440);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F3R.png");
+        Visible: false;
+      }
+      Group #F4L {
+        Anchor: (Left: 228, Top: 80, Width: 68, Height: 441);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F4L.png");
+        Visible: false;
+      }
+      Group #F4R {
+        Anchor: (Left: 836, Top: 80, Width: 68, Height: 440);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F4R.png");
+        Visible: false;
+      }
+      Group #F5L {
+        Anchor: (Left: 146, Top: 80, Width: 149, Height: 438);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F5L.png");
+        Visible: false;
+      }
+      Group #F5R {
+        Anchor: (Left: 837, Top: 80, Width: 149, Height: 438);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F5R.png");
+        Visible: false;
+      }
+      Group #F6L {
+        Anchor: (Left: 87, Top: 80, Width: 206, Height: 434);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F6L.png");
+        Visible: false;
+      }
+      Group #F6R {
+        Anchor: (Left: 839, Top: 80, Width: 206, Height: 434);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F6R.png");
+        Visible: false;
+      }
+      Group #F7L {
+        Anchor: (Left: 48, Top: 80, Width: 244, Height: 429);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F7L.png");
+        Visible: false;
+      }
+      Group #F7R {
+        Anchor: (Left: 840, Top: 80, Width: 244, Height: 429);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F7R.png");
+        Visible: false;
+      }
+      Group #F8L {
+        Anchor: (Left: 25, Top: 80, Width: 265, Height: 425);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F8L.png");
+        Visible: false;
+      }
+      Group #F8R {
+        Anchor: (Left: 842, Top: 80, Width: 265, Height: 425);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F8R.png");
+        Visible: false;
+      }
+      Group #F9L {
+        Anchor: (Left: 12, Top: 80, Width: 277, Height: 421);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F9L.png");
+        Visible: false;
+      }
+      Group #F9R {
+        Anchor: (Left: 843, Top: 80, Width: 277, Height: 421);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F9R.png");
+        Visible: false;
+      }
+      Group #F10L {
+        Anchor: (Left: 6, Top: 80, Width: 282, Height: 419);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F10L.png");
+        Visible: false;
+      }
+      Group #F10R {
+        Anchor: (Left: 844, Top: 80, Width: 282, Height: 419);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F10R.png");
+        Visible: false;
+      }
+      Group #F11L {
+        Anchor: (Left: 3, Top: 80, Width: 284, Height: 417);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F11L.png");
+        Visible: false;
+      }
+      Group #F11R {
+        Anchor: (Left: 845, Top: 80, Width: 284, Height: 417);
+        Background: (TexturePath: "Wardrobe_Temple_Dark_F11R.png");
+        Visible: false;
+      }
       // @swing }
 
     }

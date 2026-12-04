@@ -185,6 +185,116 @@ $C.@PageOverlay {
         Anchor: (Left: 593, Top: 86, Width: 305, Height: 645);
         Background: (TexturePath: "Wardrobe_Jungle_ShutR.png");
       }
+      Group #F1L {
+        Anchor: (Left: 291, Top: 87, Width: 278, Height: 668);
+        Background: (TexturePath: "Wardrobe_Jungle_F1L.png");
+        Visible: false;
+      }
+      Group #F1R {
+        Anchor: (Left: 626, Top: 87, Width: 277, Height: 668);
+        Background: (TexturePath: "Wardrobe_Jungle_F1R.png");
+        Visible: false;
+      }
+      Group #F2L {
+        Anchor: (Left: 287, Top: 87, Width: 199, Height: 686);
+        Background: (TexturePath: "Wardrobe_Jungle_F2L.png");
+        Visible: false;
+      }
+      Group #F2R {
+        Anchor: (Left: 709, Top: 87, Width: 198, Height: 686);
+        Background: (TexturePath: "Wardrobe_Jungle_F2R.png");
+        Visible: false;
+      }
+      Group #F3L {
+        Anchor: (Left: 285, Top: 87, Width: 93, Height: 696);
+        Background: (TexturePath: "Wardrobe_Jungle_F3L.png");
+        Visible: false;
+      }
+      Group #F3R {
+        Anchor: (Left: 817, Top: 87, Width: 92, Height: 695);
+        Background: (TexturePath: "Wardrobe_Jungle_F3R.png");
+        Visible: false;
+      }
+      Group #F4L {
+        Anchor: (Left: 200, Top: 87, Width: 115, Height: 697);
+        Background: (TexturePath: "Wardrobe_Jungle_F4L.png");
+        Visible: false;
+      }
+      Group #F4R {
+        Anchor: (Left: 880, Top: 87, Width: 115, Height: 697);
+        Background: (TexturePath: "Wardrobe_Jungle_F4R.png");
+        Visible: false;
+      }
+      Group #F5L {
+        Anchor: (Left: 124, Top: 87, Width: 190, Height: 694);
+        Background: (TexturePath: "Wardrobe_Jungle_F5L.png");
+        Visible: false;
+      }
+      Group #F5R {
+        Anchor: (Left: 881, Top: 87, Width: 190, Height: 694);
+        Background: (TexturePath: "Wardrobe_Jungle_F5R.png");
+        Visible: false;
+      }
+      Group #F6L {
+        Anchor: (Left: 72, Top: 87, Width: 240, Height: 687);
+        Background: (TexturePath: "Wardrobe_Jungle_F6L.png");
+        Visible: false;
+      }
+      Group #F6R {
+        Anchor: (Left: 882, Top: 87, Width: 241, Height: 688);
+        Background: (TexturePath: "Wardrobe_Jungle_F6R.png");
+        Visible: false;
+      }
+      Group #F7L {
+        Anchor: (Left: 41, Top: 87, Width: 270, Height: 680);
+        Background: (TexturePath: "Wardrobe_Jungle_F7L.png");
+        Visible: false;
+      }
+      Group #F7R {
+        Anchor: (Left: 884, Top: 87, Width: 270, Height: 680);
+        Background: (TexturePath: "Wardrobe_Jungle_F7R.png");
+        Visible: false;
+      }
+      Group #F8L {
+        Anchor: (Left: 24, Top: 87, Width: 285, Height: 674);
+        Background: (TexturePath: "Wardrobe_Jungle_F8L.png");
+        Visible: false;
+      }
+      Group #F8R {
+        Anchor: (Left: 886, Top: 87, Width: 284, Height: 673);
+        Background: (TexturePath: "Wardrobe_Jungle_F8R.png");
+        Visible: false;
+      }
+      Group #F9L {
+        Anchor: (Left: 12, Top: 87, Width: 296, Height: 668);
+        Background: (TexturePath: "Wardrobe_Jungle_F9L.png");
+        Visible: false;
+      }
+      Group #F9R {
+        Anchor: (Left: 887, Top: 87, Width: 296, Height: 668);
+        Background: (TexturePath: "Wardrobe_Jungle_F9R.png");
+        Visible: false;
+      }
+      Group #F10L {
+        Anchor: (Left: 5, Top: 87, Width: 302, Height: 664);
+        Background: (TexturePath: "Wardrobe_Jungle_F10L.png");
+        Visible: false;
+      }
+      Group #F10R {
+        Anchor: (Left: 888, Top: 87, Width: 301, Height: 664);
+        Background: (TexturePath: "Wardrobe_Jungle_F10R.png");
+        Visible: false;
+      }
+      Group #F11L {
+        Anchor: (Left: 3, Top: 87, Width: 303, Height: 662);
+        Background: (TexturePath: "Wardrobe_Jungle_F11L.png");
+        Visible: false;
+      }
+      Group #F11R {
+        Anchor: (Left: 888, Top: 87, Width: 304, Height: 662);
+        Background: (TexturePath: "Wardrobe_Jungle_F11R.png");
+        Visible: false;
+      }
       // @swing }
 
     }

@@ -185,6 +185,116 @@ $C.@PageOverlay {
         Anchor: (Left: 542, Top: 135, Width: 271, Height: 589);
         Background: (TexturePath: "Wardrobe_Frozen_Castle_ShutR.png");
       }
+      Group #F1L {
+        Anchor: (Left: 262, Top: 135, Width: 253, Height: 608);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F1L.png");
+        Visible: false;
+      }
+      Group #F1R {
+        Anchor: (Left: 565, Top: 135, Width: 253, Height: 609);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F1R.png");
+        Visible: false;
+      }
+      Group #F2L {
+        Anchor: (Left: 258, Top: 135, Width: 182, Height: 623);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F2L.png");
+        Visible: false;
+      }
+      Group #F2R {
+        Anchor: (Left: 640, Top: 135, Width: 181, Height: 623);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F2R.png");
+        Visible: false;
+      }
+      Group #F3L {
+        Anchor: (Left: 245, Top: 136, Width: 99, Height: 629);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F3L.png");
+        Visible: false;
+      }
+      Group #F3R {
+        Anchor: (Left: 736, Top: 136, Width: 99, Height: 629);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F3R.png");
+        Visible: false;
+      }
+      Group #F4L {
+        Anchor: (Left: 167, Top: 136, Width: 118, Height: 630);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F4L.png");
+        Visible: false;
+      }
+      Group #F4R {
+        Anchor: (Left: 795, Top: 136, Width: 118, Height: 630);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F4R.png");
+        Visible: false;
+      }
+      Group #F5L {
+        Anchor: (Left: 109, Top: 135, Width: 175, Height: 629);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F5L.png");
+        Visible: false;
+      }
+      Group #F5R {
+        Anchor: (Left: 796, Top: 135, Width: 175, Height: 629);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F5R.png");
+        Visible: false;
+      }
+      Group #F6L {
+        Anchor: (Left: 72, Top: 135, Width: 210, Height: 624);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F6L.png");
+        Visible: false;
+      }
+      Group #F6R {
+        Anchor: (Left: 798, Top: 135, Width: 210, Height: 624);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F6R.png");
+        Visible: false;
+      }
+      Group #F7L {
+        Anchor: (Left: 45, Top: 135, Width: 235, Height: 618);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F7L.png");
+        Visible: false;
+      }
+      Group #F7R {
+        Anchor: (Left: 799, Top: 135, Width: 235, Height: 618);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F7R.png");
+        Visible: false;
+      }
+      Group #F8L {
+        Anchor: (Left: 24, Top: 135, Width: 255, Height: 613);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F8L.png");
+        Visible: false;
+      }
+      Group #F8R {
+        Anchor: (Left: 801, Top: 135, Width: 255, Height: 613);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F8R.png");
+        Visible: false;
+      }
+      Group #F9L {
+        Anchor: (Left: 11, Top: 135, Width: 267, Height: 608);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F9L.png");
+        Visible: false;
+      }
+      Group #F9R {
+        Anchor: (Left: 802, Top: 135, Width: 267, Height: 608);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F9R.png");
+        Visible: false;
+      }
+      Group #F10L {
+        Anchor: (Left: 5, Top: 135, Width: 272, Height: 605);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F10L.png");
+        Visible: false;
+      }
+      Group #F10R {
+        Anchor: (Left: 803, Top: 135, Width: 272, Height: 605);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F10R.png");
+        Visible: false;
+      }
+      Group #F11L {
+        Anchor: (Left: 2, Top: 135, Width: 274, Height: 604);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F11L.png");
+        Visible: false;
+      }
+      Group #F11R {
+        Anchor: (Left: 803, Top: 135, Width: 275, Height: 604);
+        Background: (TexturePath: "Wardrobe_Frozen_Castle_F11R.png");
+        Visible: false;
+      }
       // @swing }
 
     }

@@ -81,6 +81,7 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
         render(ui);
         var world = store.getExternalData().getWorld();
         int[][] doors = doorPlaces(layout);
+        drawn = hasFrames(layout);
         if (doors != null) for (int k = 1; k <= FOLD_STEPS; k++) {
             int step = k;
             CompletableFuture.delayedExecutor(FOLD_HOLD_MS + (long) k * FOLD_STEP_MS, TimeUnit.MILLISECONDS)
@@ -94,6 +95,14 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
             if (gone || !ref.isValid()) return false;
             var p = store.getComponent(ref, com.hypixel.hytale.server.core.entity.entities.Player.getComponentType());
             return p != null && p.getPageManager().getCustomPage() == this;
+        } catch (Exception e) { return false; }
+    }
+
+    /** the layout has the doors' swing drawn step by step (#F1L..#F11R, render-wardrobe.py): fold() shows those instead of squeezing */
+    private boolean drawn;
+    static boolean hasFrames(String layout) {
+        try (var in = WardrobePage.class.getResourceAsStream("/Common/UI/Custom/" + layout)) {
+            return in != null && new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).contains("Group #F" + (FOLD_STEPS - 1) + "R ");
         } catch (Exception e) { return false; }
     }
 
@@ -118,6 +127,15 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
      *  wardrobe's outer edge), past it the open inside widens out from there (as wide as drawn at DOOR_OPEN) */
     private void fold(int[][] d, int step) {
         if (gone) return;
+        if (drawn) {                                                  // a set with the swing drawn in 3D: one picture a step, no squeezing
+            UICommandBuilder ui = new UICommandBuilder();
+            for (String side : new String[] {"L", "R"}) {
+                if (step == 1) ui.set("#Shut" + side + ".Visible", false); else ui.set("#F" + (step - 1) + side + ".Visible", false);
+                if (step == FOLD_STEPS) ui.set("#Open" + side + ".Visible", true); else ui.set("#F" + step + side + ".Visible", true);
+            }
+            try { sendUpdate(ui, null, false); } catch (Exception ignored) { }
+            return;
+        }
         double t = (double) step / FOLD_STEPS, a = Math.toRadians(DOOR_OPEN * (1 - Math.pow(1 - t, 2.2)));
         boolean out = Math.cos(a) <= 0;
         double shut = Math.max(0, Math.cos(a)), open = Math.max(0, -Math.cos(a) / -Math.cos(Math.toRadians(DOOR_OPEN)));

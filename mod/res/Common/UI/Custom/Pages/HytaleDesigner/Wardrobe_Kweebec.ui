@@ -185,6 +185,116 @@ $C.@PageOverlay {
         Anchor: (Left: 595, Top: 109, Width: 319, Height: 475);
         Background: (TexturePath: "Wardrobe_Kweebec_ShutR.png");
       }
+      Group #F1L {
+        Anchor: (Left: 281, Top: 113, Width: 280, Height: 488);
+        Background: (TexturePath: "Wardrobe_Kweebec_F1L.png");
+        Visible: false;
+      }
+      Group #F1R {
+        Anchor: (Left: 631, Top: 113, Width: 280, Height: 488);
+        Background: (TexturePath: "Wardrobe_Kweebec_F1R.png");
+        Visible: false;
+      }
+      Group #F2L {
+        Anchor: (Left: 286, Top: 115, Width: 188, Height: 498);
+        Background: (TexturePath: "Wardrobe_Kweebec_F2L.png");
+        Visible: false;
+      }
+      Group #F2R {
+        Anchor: (Left: 718, Top: 115, Width: 188, Height: 498);
+        Background: (TexturePath: "Wardrobe_Kweebec_F2R.png");
+        Visible: false;
+      }
+      Group #F3L {
+        Anchor: (Left: 291, Top: 117, Width: 73, Height: 502);
+        Background: (TexturePath: "Wardrobe_Kweebec_F3L.png");
+        Visible: false;
+      }
+      Group #F3R {
+        Anchor: (Left: 828, Top: 117, Width: 73, Height: 502);
+        Background: (TexturePath: "Wardrobe_Kweebec_F3R.png");
+        Visible: false;
+      }
+      Group #F4L {
+        Anchor: (Left: 255, Top: 117, Width: 44, Height: 503);
+        Background: (TexturePath: "Wardrobe_Kweebec_F4L.png");
+        Visible: false;
+      }
+      Group #F4R {
+        Anchor: (Left: 893, Top: 117, Width: 44, Height: 504);
+        Background: (TexturePath: "Wardrobe_Kweebec_F4R.png");
+        Visible: false;
+      }
+      Group #F5L {
+        Anchor: (Left: 167, Top: 116, Width: 137, Height: 502);
+        Background: (TexturePath: "Wardrobe_Kweebec_F5L.png");
+        Visible: false;
+      }
+      Group #F5R {
+        Anchor: (Left: 888, Top: 116, Width: 137, Height: 502);
+        Background: (TexturePath: "Wardrobe_Kweebec_F5R.png");
+        Visible: false;
+      }
+      Group #F6L {
+        Anchor: (Left: 102, Top: 116, Width: 205, Height: 498);
+        Background: (TexturePath: "Wardrobe_Kweebec_F6L.png");
+        Visible: false;
+      }
+      Group #F6R {
+        Anchor: (Left: 885, Top: 115, Width: 205, Height: 499);
+        Background: (TexturePath: "Wardrobe_Kweebec_F6R.png");
+        Visible: false;
+      }
+      Group #F7L {
+        Anchor: (Left: 58, Top: 114, Width: 251, Height: 495);
+        Background: (TexturePath: "Wardrobe_Kweebec_F7L.png");
+        Visible: false;
+      }
+      Group #F7R {
+        Anchor: (Left: 883, Top: 114, Width: 251, Height: 495);
+        Background: (TexturePath: "Wardrobe_Kweebec_F7R.png");
+        Visible: false;
+      }
+      Group #F8L {
+        Anchor: (Left: 30, Top: 114, Width: 281, Height: 490);
+        Background: (TexturePath: "Wardrobe_Kweebec_F8L.png");
+        Visible: false;
+      }
+      Group #F8R {
+        Anchor: (Left: 881, Top: 114, Width: 281, Height: 490);
+        Background: (TexturePath: "Wardrobe_Kweebec_F8R.png");
+        Visible: false;
+      }
+      Group #F9L {
+        Anchor: (Left: 14, Top: 113, Width: 298, Height: 487);
+        Background: (TexturePath: "Wardrobe_Kweebec_F9L.png");
+        Visible: false;
+      }
+      Group #F9R {
+        Anchor: (Left: 880, Top: 113, Width: 297, Height: 488);
+        Background: (TexturePath: "Wardrobe_Kweebec_F9R.png");
+        Visible: false;
+      }
+      Group #F10L {
+        Anchor: (Left: 6, Top: 112, Width: 306, Height: 486);
+        Background: (TexturePath: "Wardrobe_Kweebec_F10L.png");
+        Visible: false;
+      }
+      Group #F10R {
+        Anchor: (Left: 880, Top: 112, Width: 306, Height: 486);
+        Background: (TexturePath: "Wardrobe_Kweebec_F10R.png");
+        Visible: false;
+      }
+      Group #F11L {
+        Anchor: (Left: 2, Top: 112, Width: 310, Height: 484);
+        Background: (TexturePath: "Wardrobe_Kweebec_F11L.png");
+        Visible: false;
+      }
+      Group #F11R {
+        Anchor: (Left: 880, Top: 112, Width: 309, Height: 484);
+        Background: (TexturePath: "Wardrobe_Kweebec_F11R.png");
+        Visible: false;
+      }
       // @swing }
 
     }

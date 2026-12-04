@@ -185,6 +185,116 @@ $C.@PageOverlay {
         Anchor: (Left: 746, Top: 217, Width: 402, Height: 448);
         Background: (TexturePath: "Wardrobe_Desert_ShutR.png");
       }
+      Group #F1L {
+        Anchor: (Left: 353, Top: 217, Width: 364, Height: 470);
+        Background: (TexturePath: "Wardrobe_Desert_F1L.png");
+        Visible: false;
+      }
+      Group #F1R {
+        Anchor: (Left: 791, Top: 217, Width: 364, Height: 470);
+        Background: (TexturePath: "Wardrobe_Desert_F1R.png");
+        Visible: false;
+      }
+      Group #F2L {
+        Anchor: (Left: 351, Top: 217, Width: 259, Height: 487);
+        Background: (TexturePath: "Wardrobe_Desert_F2L.png");
+        Visible: false;
+      }
+      Group #F2R {
+        Anchor: (Left: 898, Top: 217, Width: 258, Height: 487);
+        Background: (TexturePath: "Wardrobe_Desert_F2R.png");
+        Visible: false;
+      }
+      Group #F3L {
+        Anchor: (Left: 354, Top: 218, Width: 119, Height: 494);
+        Background: (TexturePath: "Wardrobe_Desert_F3L.png");
+        Visible: false;
+      }
+      Group #F3R {
+        Anchor: (Left: 1036, Top: 218, Width: 118, Height: 494);
+        Background: (TexturePath: "Wardrobe_Desert_F3R.png");
+        Visible: false;
+      }
+      Group #F4L {
+        Anchor: (Left: 305, Top: 218, Width: 88, Height: 495);
+        Background: (TexturePath: "Wardrobe_Desert_F4L.png");
+        Visible: false;
+      }
+      Group #F4R {
+        Anchor: (Left: 1115, Top: 217, Width: 89, Height: 496);
+        Background: (TexturePath: "Wardrobe_Desert_F4R.png");
+        Visible: false;
+      }
+      Group #F5L {
+        Anchor: (Left: 195, Top: 217, Width: 197, Height: 493);
+        Background: (TexturePath: "Wardrobe_Desert_F5L.png");
+        Visible: false;
+      }
+      Group #F5R {
+        Anchor: (Left: 1116, Top: 217, Width: 198, Height: 494);
+        Background: (TexturePath: "Wardrobe_Desert_F5R.png");
+        Visible: false;
+      }
+      Group #F6L {
+        Anchor: (Left: 115, Top: 217, Width: 279, Height: 488);
+        Background: (TexturePath: "Wardrobe_Desert_F6L.png");
+        Visible: false;
+      }
+      Group #F6R {
+        Anchor: (Left: 1114, Top: 217, Width: 280, Height: 488);
+        Background: (TexturePath: "Wardrobe_Desert_F6R.png");
+        Visible: false;
+      }
+      Group #F7L {
+        Anchor: (Left: 63, Top: 217, Width: 331, Height: 481);
+        Background: (TexturePath: "Wardrobe_Desert_F7L.png");
+        Visible: false;
+      }
+      Group #F7R {
+        Anchor: (Left: 1114, Top: 217, Width: 332, Height: 481);
+        Background: (TexturePath: "Wardrobe_Desert_F7R.png");
+        Visible: false;
+      }
+      Group #F8L {
+        Anchor: (Left: 32, Top: 217, Width: 362, Height: 475);
+        Background: (TexturePath: "Wardrobe_Desert_F8L.png");
+        Visible: false;
+      }
+      Group #F8R {
+        Anchor: (Left: 1114, Top: 217, Width: 363, Height: 475);
+        Background: (TexturePath: "Wardrobe_Desert_F8R.png");
+        Visible: false;
+      }
+      Group #F9L {
+        Anchor: (Left: 15, Top: 217, Width: 379, Height: 470);
+        Background: (TexturePath: "Wardrobe_Desert_F9L.png");
+        Visible: false;
+      }
+      Group #F9R {
+        Anchor: (Left: 1114, Top: 217, Width: 379, Height: 470);
+        Background: (TexturePath: "Wardrobe_Desert_F9R.png");
+        Visible: false;
+      }
+      Group #F10L {
+        Anchor: (Left: 6, Top: 217, Width: 388, Height: 467);
+        Background: (TexturePath: "Wardrobe_Desert_F10L.png");
+        Visible: false;
+      }
+      Group #F10R {
+        Anchor: (Left: 1114, Top: 217, Width: 388, Height: 467);
+        Background: (TexturePath: "Wardrobe_Desert_F10R.png");
+        Visible: false;
+      }
+      Group #F11L {
+        Anchor: (Left: 3, Top: 217, Width: 391, Height: 465);
+        Background: (TexturePath: "Wardrobe_Desert_F11L.png");
+        Visible: false;
+      }
+      Group #F11R {
+        Anchor: (Left: 1114, Top: 217, Width: 391, Height: 465);
+        Background: (TexturePath: "Wardrobe_Desert_F11R.png");
+        Visible: false;
+      }
       // @swing }
 
     }

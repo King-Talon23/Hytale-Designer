@@ -185,6 +185,116 @@ $C.@PageOverlay {
         Anchor: (Left: 517, Top: 245, Width: 270, Height: 498);
         Background: (TexturePath: "Wardrobe_Royal_Magic_ShutR.png");
       }
+      Group #F1L {
+        Anchor: (Left: 247, Top: 245, Width: 249, Height: 518);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F1L.png");
+        Visible: false;
+      }
+      Group #F1R {
+        Anchor: (Left: 540, Top: 246, Width: 249, Height: 517);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F1R.png");
+        Visible: false;
+      }
+      Group #F2L {
+        Anchor: (Left: 247, Top: 246, Width: 179, Height: 533);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F2L.png");
+        Visible: false;
+      }
+      Group #F2R {
+        Anchor: (Left: 610, Top: 246, Width: 179, Height: 533);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F2R.png");
+        Visible: false;
+      }
+      Group #F3L {
+        Anchor: (Left: 248, Top: 246, Width: 85, Height: 541);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F3L.png");
+        Visible: false;
+      }
+      Group #F3R {
+        Anchor: (Left: 703, Top: 246, Width: 85, Height: 541);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F3R.png");
+        Visible: false;
+      }
+      Group #F4L {
+        Anchor: (Left: 204, Top: 246, Width: 76, Height: 543);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F4L.png");
+        Visible: false;
+      }
+      Group #F4R {
+        Anchor: (Left: 756, Top: 246, Width: 77, Height: 543);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F4R.png");
+        Visible: false;
+      }
+      Group #F5L {
+        Anchor: (Left: 135, Top: 246, Width: 143, Height: 540);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F5L.png");
+        Visible: false;
+      }
+      Group #F5R {
+        Anchor: (Left: 758, Top: 246, Width: 143, Height: 540);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F5R.png");
+        Visible: false;
+      }
+      Group #F6L {
+        Anchor: (Left: 83, Top: 246, Width: 193, Height: 535);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F6L.png");
+        Visible: false;
+      }
+      Group #F6R {
+        Anchor: (Left: 760, Top: 246, Width: 193, Height: 535);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F6R.png");
+        Visible: false;
+      }
+      Group #F7L {
+        Anchor: (Left: 46, Top: 246, Width: 228, Height: 530);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F7L.png");
+        Visible: false;
+      }
+      Group #F7R {
+        Anchor: (Left: 761, Top: 246, Width: 228, Height: 530);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F7R.png");
+        Visible: false;
+      }
+      Group #F8L {
+        Anchor: (Left: 24, Top: 246, Width: 250, Height: 524);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F8L.png");
+        Visible: false;
+      }
+      Group #F8R {
+        Anchor: (Left: 762, Top: 246, Width: 250, Height: 524);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F8R.png");
+        Visible: false;
+      }
+      Group #F9L {
+        Anchor: (Left: 12, Top: 246, Width: 262, Height: 520);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F9L.png");
+        Visible: false;
+      }
+      Group #F9R {
+        Anchor: (Left: 762, Top: 246, Width: 262, Height: 520);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F9R.png");
+        Visible: false;
+      }
+      Group #F10L {
+        Anchor: (Left: 5, Top: 246, Width: 268, Height: 517);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F10L.png");
+        Visible: false;
+      }
+      Group #F10R {
+        Anchor: (Left: 763, Top: 246, Width: 268, Height: 517);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F10R.png");
+        Visible: false;
+      }
+      Group #F11L {
+        Anchor: (Left: 3, Top: 246, Width: 270, Height: 515);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F11L.png");
+        Visible: false;
+      }
+      Group #F11R {
+        Anchor: (Left: 763, Top: 246, Width: 270, Height: 515);
+        Background: (TexturePath: "Wardrobe_Royal_Magic_F11R.png");
+        Visible: false;
+      }
       // @swing }
 
     }

@@ -185,6 +185,116 @@ $C.@PageOverlay {
         Anchor: (Left: 654, Top: 73, Width: 344, Height: 530);
         Background: (TexturePath: "Wardrobe_Ancient_ShutR.png");
       }
+      Group #F1L {
+        Anchor: (Left: 312, Top: 71, Width: 313, Height: 555);
+        Background: (TexturePath: "Wardrobe_Ancient_F1L.png");
+        Visible: false;
+      }
+      Group #F1R {
+        Anchor: (Left: 693, Top: 81, Width: 310, Height: 475);
+        Background: (TexturePath: "Wardrobe_Ancient_F1R.png");
+        Visible: false;
+      }
+      Group #F2L {
+        Anchor: (Left: 308, Top: 74, Width: 227, Height: 571);
+        Background: (TexturePath: "Wardrobe_Ancient_F2L.png");
+        Visible: false;
+      }
+      Group #F2R {
+        Anchor: (Left: 784, Top: 86, Width: 223, Height: 476);
+        Background: (TexturePath: "Wardrobe_Ancient_F2R.png");
+        Visible: false;
+      }
+      Group #F3L {
+        Anchor: (Left: 306, Top: 74, Width: 114, Height: 583);
+        Background: (TexturePath: "Wardrobe_Ancient_F3L.png");
+        Visible: false;
+      }
+      Group #F3R {
+        Anchor: (Left: 900, Top: 86, Width: 109, Height: 480);
+        Background: (TexturePath: "Wardrobe_Ancient_F3R.png");
+        Visible: false;
+      }
+      Group #F4L {
+        Anchor: (Left: 257, Top: 74, Width: 95, Height: 588);
+        Background: (TexturePath: "Wardrobe_Ancient_F4L.png");
+        Visible: false;
+      }
+      Group #F4R {
+        Anchor: (Left: 967, Top: 86, Width: 91, Height: 485);
+        Background: (TexturePath: "Wardrobe_Ancient_F4R.png");
+        Visible: false;
+      }
+      Group #F5L {
+        Anchor: (Left: 164, Top: 74, Width: 187, Height: 587);
+        Background: (TexturePath: "Wardrobe_Ancient_F5L.png");
+        Visible: false;
+      }
+      Group #F5R {
+        Anchor: (Left: 968, Top: 86, Width: 183, Height: 486);
+        Background: (TexturePath: "Wardrobe_Ancient_F5R.png");
+        Visible: false;
+      }
+      Group #F6L {
+        Anchor: (Left: 97, Top: 74, Width: 253, Height: 584);
+        Background: (TexturePath: "Wardrobe_Ancient_F6L.png");
+        Visible: false;
+      }
+      Group #F6R {
+        Anchor: (Left: 969, Top: 86, Width: 249, Height: 483);
+        Background: (TexturePath: "Wardrobe_Ancient_F6R.png");
+        Visible: false;
+      }
+      Group #F7L {
+        Anchor: (Left: 53, Top: 74, Width: 295, Height: 580);
+        Background: (TexturePath: "Wardrobe_Ancient_F7L.png");
+        Visible: false;
+      }
+      Group #F7R {
+        Anchor: (Left: 971, Top: 87, Width: 291, Height: 478);
+        Background: (TexturePath: "Wardrobe_Ancient_F7R.png");
+        Visible: false;
+      }
+      Group #F8L {
+        Anchor: (Left: 27, Top: 74, Width: 319, Height: 575);
+        Background: (TexturePath: "Wardrobe_Ancient_F8L.png");
+        Visible: false;
+      }
+      Group #F8R {
+        Anchor: (Left: 972, Top: 86, Width: 316, Height: 477);
+        Background: (TexturePath: "Wardrobe_Ancient_F8R.png");
+        Visible: false;
+      }
+      Group #F9L {
+        Anchor: (Left: 13, Top: 74, Width: 332, Height: 570);
+        Background: (TexturePath: "Wardrobe_Ancient_F9L.png");
+        Visible: false;
+      }
+      Group #F9R {
+        Anchor: (Left: 974, Top: 86, Width: 329, Height: 476);
+        Background: (TexturePath: "Wardrobe_Ancient_F9R.png");
+        Visible: false;
+      }
+      Group #F10L {
+        Anchor: (Left: 5, Top: 74, Width: 339, Height: 567);
+        Background: (TexturePath: "Wardrobe_Ancient_F10L.png");
+        Visible: false;
+      }
+      Group #F10R {
+        Anchor: (Left: 975, Top: 86, Width: 335, Height: 475);
+        Background: (TexturePath: "Wardrobe_Ancient_F10R.png");
+        Visible: false;
+      }
+      Group #F11L {
+        Anchor: (Left: 2, Top: 74, Width: 342, Height: 565);
+        Background: (TexturePath: "Wardrobe_Ancient_F11L.png");
+        Visible: false;
+      }
+      Group #F11R {
+        Anchor: (Left: 975, Top: 86, Width: 338, Height: 474);
+        Background: (TexturePath: "Wardrobe_Ancient_F11R.png");
+        Visible: false;
+      }
       // @swing }
 
     }

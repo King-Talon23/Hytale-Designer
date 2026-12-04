@@ -4,10 +4,22 @@
 # Lumberjack is the Designer Wardrobe's look (Wardrobe.ui, hand-kept); every other set in SETS gets its own art and a Wardrobe_<Set>.ui
 # made from Wardrobe.ui with that art's numbers (the mod opens it from that vanilla wardrobe; keep SETS in step with Wardrobe.java).
 # Writes name@2x.png (the body, doors left out) and the door pictures the screen opens with into the mod's UI folder, and prints
-# the layout (UI units) of each set. --swing redoes the door pictures (wardrobe-doors.json keeps their places).
+# the layout (UI units) of each set. --swing redoes the door pictures (wardrobe-doors.json keeps their places); --frames draws the
+# doors at every step of the opening as well.
 # python dev/tools/render-wardrobe.py [--set <Set>[,<Set>]] [--blender <blender.exe>] [--assets <Assets.zip>]
 import json, os, subprocess, sys, tempfile, zipfile
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
+
+def back_wall(im):
+    """A gap right through the body (an open shelf with no back) would show the world behind the screen: it gets a dark back wall."""
+    im = im.convert('RGBA')
+    solid = ImageOps.expand(im.getchannel('A').point(lambda v: 255 if v >= 128 else 0), 1, 0)
+    ImageDraw.floodfill(solid, (0, 0), 128)            # 128: the outside, reached from the edge; what stays 0 is shut in
+    gap = solid.crop((1, 1, solid.width - 1, solid.height - 1)).point(lambda v: 255 if v == 0 else 0)
+    if not gap.getbbox(): return im
+    wall = Image.new('RGBA', im.size, (0, 0, 0, 0))
+    wall.paste((20, 16, 14, 255), mask=gap.filter(ImageFilter.MaxFilter(5)))   # a little under the rim too, whose edge is soft
+    return Image.alpha_composite(wall, im)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, '..', '..', 'mod', 'res', 'Common', 'UI', 'Custom', 'Pages', 'HytaleDesigner')
@@ -175,7 +187,11 @@ def render(name, model, tex, cam, **over):
     cfg = {'model': model, 'texture': tex, 'out': os.path.join(tmp, name + '.png'), 'width': 2400, 'height': 2000, 'samples': 24 if '--fast' in sys.argv else 128,
            'pose': {'Door-L': {'yaw': DOOR}, 'Door-R': {'yaw': -DOOR}}, 'lights': {'key': 3.6, 'fill': 0.6, 'rim': 1.0}, 'camera': cam}
     cfg.update(over); cj = os.path.join(tmp, name + '.json'); json.dump(cfg, open(cj, 'w'))
-    subprocess.run([BLENDER, '-b', '-P', os.path.join(HERE, 'blockyblend.py'), '--', cj], check=True, capture_output=True)
+    for go in range(3):
+        r = subprocess.run([BLENDER, '-b', '-P', os.path.join(HERE, 'blockyblend.py'), '--', cj], capture_output=True)
+        if r.returncode == 0 and os.path.exists(cfg['out']): break
+        sys.stderr.write('%s: Blender exit %s (try %d) %s' % (name, r.returncode, go + 1, r.stderr.decode('utf-8', 'replace')[-600:]))
+    else: raise SystemExit('Blender failed 3 times on ' + name)
     im = Image.open(cfg['out']); marks = json.load(open(cfg['out'] + '.json'))
     box = im.getbbox(); box = (box[0] - 4, box[1] - 4, box[2] + 4, box[3] + 4)
     im = im.crop(box)
@@ -203,7 +219,11 @@ def shot(name, model, tex, cam, w0, **over):
            'samples': 24 if '--fast' in sys.argv else 128, 'pose': {'Door-L': {'yaw': DOOR}, 'Door-R': {'yaw': -DOOR}},
            'lights': {'key': 3.6, 'fill': 0.6, 'rim': 1.0}, 'camera': cam}
     cfg.update(over); cj = os.path.join(tmp, name + '.json'); json.dump(cfg, open(cj, 'w'))
-    subprocess.run([BLENDER, '-b', '-P', os.path.join(HERE, 'blockyblend.py'), '--', cj], check=True, capture_output=True)
+    for go in range(3):
+        r = subprocess.run([BLENDER, '-b', '-P', os.path.join(HERE, 'blockyblend.py'), '--', cj], capture_output=True)
+        if r.returncode == 0 and os.path.exists(cfg['out']): break
+        sys.stderr.write('%s: Blender exit %s (try %d) %s' % (name, r.returncode, go + 1, r.stderr.decode('utf-8', 'replace')[-600:]))
+    else: raise SystemExit('Blender failed 3 times on ' + name)
     return Image.open(cfg['out']).convert('RGBA')
 
 
@@ -227,7 +247,7 @@ def swing(name, model, tex, cam, box, split_x, **over):
         pc = im.crop(bb); pc.resize((max(1, round(pc.width * res / 2)), max(1, round(pc.height * res / 2))), Image.LANCZOS).save(os.path.join(OUT, file), optimize=True)
         return [bb[0] // 2, bb[1] // 2, (bb[2] - bb[0]) // 2, (bb[3] - bb[1]) // 2]
 
-    out['body'] = save(cut(shot(name + '_bare', model, tex, cam, w0, hide=DOORS, **over)), name + '@2x.png', 1)
+    out['body'] = save(back_wall(cut(shot(name + '_bare', model, tex, cam, w0, hide=DOORS, **over))), name + '@2x.png', 1)
     for state, yaw in (('Open', DOOR), ('Shut', 0)):
         pose = {'Door-L': {'yaw': yaw}, 'Door-R': {'yaw': -yaw}}
         d = door_only(cut(shot('%s_%s' % (name, state), model, tex, cam, w0, pose=pose, **over)),
@@ -239,6 +259,32 @@ def swing(name, model, tex, cam, box, split_x, **over):
     return out
 
 
+FOLD_STEPS = 12                                      # WardrobePage.FOLD_STEPS: the opening's steps, eased as there
+
+
+def step_frames(name, model, tex, cam, box, split_x, **over):
+    """--frames: the doors at each step between shut and open, drawn in 3D (name_F<step>L@2x.png, ...R) so the page shows a
+    picture a step instead of squeezing the shut one. Returns each side's places (UI units, in the art; a handle swinging past the
+    art's edge gives a place left of 0 or past its width)."""
+    w0 = over.pop('width', 2400); nox = {**over, 'extra': []}
+    bx = (max(0, box[0] - 160), box[1], min(w0, box[2] + 160), box[3]); dx = box[0] - bx[0]
+    out = {'L': [], 'R': []}
+    for k in range(1, FOLD_STEPS):
+        yaw = DOOR * (1 - (1 - k / FOLD_STEPS) ** 2.2)
+        pose = {'Door-L': {'yaw': yaw}, 'Door-R': {'yaw': -yaw}}
+        d = door_only(shot('%s_f%d' % (name, k), model, tex, cam, w0, pose=pose, samples=24 if '--fast' in sys.argv else 64, **over).crop(bx),
+                      shot('%s_f%dm' % (name, k), model, tex, cam, w0, pose=pose, only=DOORS, samples=4, **nox).crop(bx))
+        W, H = d.size; sx = round(split_x * 2) + dx
+        for side, (x0, x1) in (('L', (0, sx)), ('R', (sx, W))):
+            one = Image.new('RGBA', (W, H)); one.paste(d.crop((x0, 0, x1, H)), (x0, 0))
+            bb = one.getbbox(); bb = (bb[0] - bb[0] % 2, bb[1] - bb[1] % 2, bb[2] + bb[2] % 2, bb[3] + bb[3] % 2)
+            pc = one.crop(bb)
+            pc.resize((max(1, round(pc.width * DOOR_RES / 2)), max(1, round(pc.height * DOOR_RES / 2))), Image.LANCZOS).save(
+                os.path.join(OUT, '%s_F%d%s@2x.png' % (name, k, side)), optimize=True)
+            out[side].append([(bb[0] - dx) // 2, bb[1] // 2, (bb[2] - bb[0]) // 2, (bb[3] - bb[1]) // 2])
+    return out
+
+
 def swing_ui(sfx, W, H, sw):
     # the body and the open doors under the racks (the open ones shown once folded out), the shut doors over them
     g = lambda id_, at, pic, hidden=False: (['      Group #%s {' % id_, '        Anchor: (Left: %d, Top: %d, Width: %d, Height: %d);' % tuple(at),
@@ -247,6 +293,8 @@ def swing_ui(sfx, W, H, sw):
     for s in 'LR': doors += g('Open' + s, sw[s]['open'], 'Wardrobe%s_Open%s.png' % (sfx, s), True)
     sp = ['      // @swing {']
     for s in 'LR': sp += g('Shut' + s, sw[s]['shut'], 'Wardrobe%s_Shut%s.png' % (sfx, s))
+    for k, (l, r) in enumerate(zip(*[sw.get('frames', {}).get(x, []) for x in 'LR']), 1):   # the swing drawn step by step, when rendered
+        sp += g('F%dL' % k, l, 'Wardrobe%s_F%dL.png' % (sfx, k), True) + g('F%dR' % k, r, 'Wardrobe%s_F%dR.png' % (sfx, k), True)
     return '\n'.join(doors + ['      // @doors }']), '\n'.join(sp + ['      // @swing }'])
 
 
@@ -296,6 +344,9 @@ def make(set_name, c):
     if own: lay['own'], lay['grid'] = [lay['rack_x'], round(m['own'][0][1])], [lay['rack_x'], round(iy0)]   # else the own rack sits over the Locker rack
     if '--swing' in sys.argv or set_name not in SWINGS:
         SWINGS[set_name] = swing('Wardrobe' + sfx, model, tex, cam, box, (ix0 + ix1) / 2, **fw, extra=ex)
+        json.dump(SWINGS, open(SWINGS_FILE, 'w'), indent=1)
+    if '--frames' in sys.argv:
+        SWINGS[set_name]['frames'] = step_frames('Wardrobe' + sfx, model, tex, cam, box, (ix0 + ix1) / 2, **fw, extra=ex)
         json.dump(SWINGS, open(SWINGS_FILE, 'w'), indent=1)
     lay['swing'] = SWINGS[set_name]
     if set_name == 'Lumberjack':                         # Wardrobe.ui is hand-kept: only its opening blocks are written

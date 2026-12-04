@@ -185,6 +185,116 @@ $C.@PageOverlay {
         Anchor: (Left: 594, Top: 144, Width: 304, Height: 409);
         Background: (TexturePath: "Wardrobe_Temple_Emerald_ShutR.png");
       }
+      Group #F1L {
+        Anchor: (Left: 280, Top: 144, Width: 280, Height: 426);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F1L.png");
+        Visible: false;
+      }
+      Group #F1R {
+        Anchor: (Left: 623, Top: 144, Width: 280, Height: 426);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F1R.png");
+        Visible: false;
+      }
+      Group #F2L {
+        Anchor: (Left: 278, Top: 144, Width: 200, Height: 439);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F2L.png");
+        Visible: false;
+      }
+      Group #F2R {
+        Anchor: (Left: 705, Top: 144, Width: 200, Height: 439);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F2R.png");
+        Visible: false;
+      }
+      Group #F3L {
+        Anchor: (Left: 278, Top: 144, Width: 94, Height: 445);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F3L.png");
+        Visible: false;
+      }
+      Group #F3R {
+        Anchor: (Left: 811, Top: 144, Width: 94, Height: 445);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F3R.png");
+        Visible: false;
+      }
+      Group #F4L {
+        Anchor: (Left: 238, Top: 144, Width: 70, Height: 446);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F4L.png");
+        Visible: false;
+      }
+      Group #F4R {
+        Anchor: (Left: 876, Top: 144, Width: 69, Height: 446);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F4R.png");
+        Visible: false;
+      }
+      Group #F5L {
+        Anchor: (Left: 153, Top: 144, Width: 156, Height: 444);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F5L.png");
+        Visible: false;
+      }
+      Group #F5R {
+        Anchor: (Left: 874, Top: 144, Width: 156, Height: 444);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F5R.png");
+        Visible: false;
+      }
+      Group #F6L {
+        Anchor: (Left: 91, Top: 144, Width: 219, Height: 439);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F6L.png");
+        Visible: false;
+      }
+      Group #F6R {
+        Anchor: (Left: 873, Top: 144, Width: 219, Height: 439);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F6R.png");
+        Visible: false;
+      }
+      Group #F7L {
+        Anchor: (Left: 50, Top: 144, Width: 259, Height: 434);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F7L.png");
+        Visible: false;
+      }
+      Group #F7R {
+        Anchor: (Left: 873, Top: 143, Width: 260, Height: 436);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F7R.png");
+        Visible: false;
+      }
+      Group #F8L {
+        Anchor: (Left: 26, Top: 143, Width: 283, Height: 431);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F8L.png");
+        Visible: false;
+      }
+      Group #F8R {
+        Anchor: (Left: 874, Top: 143, Width: 283, Height: 431);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F8R.png");
+        Visible: false;
+      }
+      Group #F9L {
+        Anchor: (Left: 13, Top: 143, Width: 296, Height: 427);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F9L.png");
+        Visible: false;
+      }
+      Group #F9R {
+        Anchor: (Left: 874, Top: 143, Width: 297, Height: 427);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F9R.png");
+        Visible: false;
+      }
+      Group #F10L {
+        Anchor: (Left: 6, Top: 143, Width: 302, Height: 424);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F10L.png");
+        Visible: false;
+      }
+      Group #F10R {
+        Anchor: (Left: 875, Top: 143, Width: 302, Height: 424);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F10R.png");
+        Visible: false;
+      }
+      Group #F11L {
+        Anchor: (Left: 3, Top: 143, Width: 305, Height: 423);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F11L.png");
+        Visible: false;
+      }
+      Group #F11R {
+        Anchor: (Left: 875, Top: 143, Width: 305, Height: 423);
+        Background: (TexturePath: "Wardrobe_Temple_Emerald_F11R.png");
+        Visible: false;
+      }
       // @swing }
 
     }
