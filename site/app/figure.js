@@ -3240,26 +3240,11 @@ export function stage(canvas, Controls) {
       scene.add(world);
       Object.assign(world.userData, { avoid: pendingRects, clear: clearAt });
       groundRects();
-      // the neighbour biomes are worked out alongside, so they come with the land and not after it: a change of place holds the
-      // land's rise for them and they rise in the same wave; opening the page shows the land at once in the close haze, which draws
-      // back only when they stand. nb: both and the ones beyond them stand (or there is none there), or 5 s have gone since the land was ready
-      const land = built.userData.landReady,
-        sides = () => [-2, -1, 1, 2].map(d => [d, portalSlots[d]]).filter(e => e[1]?.ready && world === built),
-        got = d => (
-          portals.prefetch(d),
-          portalSlots[d] ? portalSlots[d].ready : !!portalNav && (d % 2 !== 0 || !portalSlots[d / 2] || !!portalSlots[d / 2].key)
-        );
-      const nb = (async () => {
-        const t = (await land) && built.userData.strip ? performance.now() : 0;
-        while (world === built && performance.now() - t < 5000 && !(got(1) & got(-1) & got(2) & got(-2)))
-          await new Promise(r => setTimeout(r, 50));
-      })();
-      (goWave ? nb.then(() => land) : land)?.then(g => {
+      // show the picked biome as soon as its own land is ready; neighbour biomes prefetch one by one after the wave finishes (portal.js)
+      // so switching biomes never stalls waiting for or compiling 4 extra worlds at once
+      built.userData.landReady?.then(g => {
         const now = wave?.newWorld === built;
-        nb.then(() => {
-          if (hazeIn?.world === built) hazeIn.at = performance.now();
-          if (!now) for (const e of sides()) e[1].inK = 1;
-        });
+        if (hazeIn?.world === built) hazeIn.at = performance.now();
         if (g && world === built) {
           if (g.userData.fallback) strip.attach(null);
           g.visible = !built.userData.isFalling?.();
@@ -3269,11 +3254,6 @@ export function stage(canvas, Controls) {
             const made = dress(g, true, true);
             wave.dressed.push([g, made]);
             if (made.size) renderer.compile(g, cam, scene);
-            for (const [d, sl] of sides())
-              wave.dressed.push([
-                Object.assign(sl, { inK: 1, waved: true }).world,
-                dress(sl.world, true, true, null, d * STRIP_END * BLOCK),
-              ]);
           }
         } else if (g) disposeTree(g);
         if (g && !now && world === built) readyToLeave();

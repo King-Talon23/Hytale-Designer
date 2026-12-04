@@ -344,7 +344,8 @@ export function createStrip({ scene, cam, renderer, BLOCK, width = 90, length = 
       if (portals) {
         // both neighbours are got ready as soon as this land stands (the one ahead first), then the biome beyond the one ahead: each
         // stands on the horizon long before the character reaches it, and a border crossed brings nothing new into sight nearby
-        if (world.userData.landGroup) {
+        // wait until the wave finishes before prefetching neighbours one at a time, so the biome-switch wave stays smooth
+        if (world.userData.landGroup && !portals.inWave?.()) {
           const a = P[1] >= 0 ? 1 : -1,
             done = d => !portals.get(d) || portals.get(d).ready;
           portals.prefetch(a);
