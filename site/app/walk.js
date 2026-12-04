@@ -60,38 +60,31 @@ export function createWalk(app) {
     }
     const k = walk.keys,
       mounted = mover === movers.mount,
-      x = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0),
-      z = (k.has('w') ? 1 : 0) - (k.has('s') ? 1 : 0),
+      // Fixed world cardinal directions (independent of camera orbit):
+      // W = North (-Z), D = East (+X), S = South (+Z), A = West (-X).
+      mx = (k.has('d') ? 1 : 0) - (k.has('a') ? 1 : 0),
+      mz = (k.has('s') ? 1 : 0) - (k.has('w') ? 1 : 0),
+      moving = !!(mx || mz),
       crouch = !mounted && k.has('c'),
-      sprint = k.has('shift') && z > 0 && !crouch,
-      c = app.st.camera.position,
-      t = app.st.target ? app.st.target() : { x: 0, z: 0 },
-      f = { x: (t.x ?? 0) - c.x, z: (t.z ?? 0) - c.z },
-      L = Math.hypot(f.x, f.z) || 1,
+      sprint = k.has('shift') && moving && !crouch,
+      L = Math.hypot(mx, mz) || 1,
+      fx = moving ? mx / L : 0,
+      fz = moving ? mz / L : -1,
       jumps = mover.jumped;
-    f.x /= L;
-    f.z /= L;
-    mover.step(dt, { x, z, fx: f.x, fz: f.z, sprint, crouch, jump: k.has(' ') });
+    mover.step(dt, { x: 0, z: moving ? 1 : 0, fx, fz, sprint, crouch, jump: k.has(' ') });
     app.st.drive({ x: mover.vx * U, z: mover.vz * U, h: mover.y * U });
-    if (x || z) {
-      // W away from the camera, D to its right; going backward the character keeps its back to the camera and steps back
-      const mx = f.x * z - f.z * x,
-        mz = f.z * z + f.x * x;
-      app.st.face(z < 0 ? Math.atan2(-mx, -mz) : Math.atan2(mx, mz));
-    }
+    if (moving) app.st.face(Math.atan2(mx, mz));
     if (mover.jumped !== jumps) {
       walk.kind = 'air';
-      if (mounted) app.animalAnim(x || z ? 'Jump_Far' : 'Jump', 0.8, true);
+      if (mounted) app.animalAnim(moving ? 'Jump_Far' : 'Jump', 0.8, true);
       else if (crouch) app.playAnim('Default', 'Jump_Crouch', 1, false, true);
       else if (sprint) app.playAnim('Default', (farTurn = !farTurn) ? 'Jump_Far' : 'Jump_Far2', 0.8, false, true);
-      else app.playAnim('Default', 'Jump', x || z ? 0.8 : 1, false, true);
+      else app.playAnim('Default', 'Jump', moving ? 0.8 : 1, false, true);
     } else if (mover.ground) {
-      const back = z < 0,
-        landed = walk.kind === 'air';
+      const landed = walk.kind === 'air';
       if (landed) walk.kind = '';
-      if (mounted) play('Mount/' + (!(x || z) ? 'Mount_Idle' : back ? 'Mount_Run_Backward' : sprint ? 'Mount_Sprint' : 'Mount_Run'));
-      else if (x || z)
-        play('Default/' + (crouch ? (back ? 'Crouch_Walk_Backward' : 'Crouch_Walk') : back ? 'Run_Backward' : sprint ? 'Sprint' : 'Run'));
+      if (mounted) play('Mount/' + (!moving ? 'Mount_Idle' : sprint ? 'Mount_Sprint' : 'Mount_Run'));
+      else if (moving) play('Default/' + (crouch ? 'Crouch_Walk' : sprint ? 'Sprint' : 'Run'));
       else play(crouch ? 'Default/Crouch' : 'Default/Idle', 0.5);
       // all keys up and at a stand: the keys hand the character back, still facing the way it went
       if (!HOLD.some(h => k.has(h)) && !mover.vx && !mover.vz) {
