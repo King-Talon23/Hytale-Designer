@@ -176,7 +176,7 @@ async function readJsonFile(file, max = 2_000_000) {
 const PATHS = {
   win: '%APPDATA%\\Hytale\\install\\release\\package\\game\\latest',
   mac: '~/Library/Application Support/Hytale/install/release/package/game/latest',
-  linux: '~/.local/share/Hytale/install/release/package/game/latest',
+  linux: '~/.var/app/com.hypixel.HytaleLauncher/data/Hytale/install/release/package/game/latest',
 };
 function showConnect() {
   const had = R && META;
