@@ -5,7 +5,7 @@ import { pickList } from './picklist.js';
 import { parse, nice, LABEL, GROUPS, NO_NONE } from './skin.js';
 
 export function createWardrobe(app) {
-  const { el, say, guard, setSlot, open, setSkin, peek, setScrolledAt, hover, itemThumb, portrait, render, head } = app;
+  const { el, say, guard, setSlot, setSkin, peek, setScrolledAt, hover, itemThumb, render, head } = app;
   // ---------------------------------------------------------------- the locker: every slot at a glance, and a picker per slot
   const HEX = /^#[0-9a-fA-F]{3,8}$/;
   let filter = '';
@@ -100,13 +100,6 @@ export function createWardrobe(app) {
     const nk = it?.Variants?.[v]?.NameKey;
     return (nk && app.CAT.names[nk]) || nice(v);
   }
-  function lookCard(r, kind) {
-    return el(
-      'button',
-      { class: 'look ' + kind + (app.cur.id === r.id ? ' on' : ''), title: r.name, onclick: () => open(r) },
-      portrait(r.skin)
-    );
-  }
   function panelEditor() {
     return picking ? panelPicker() : panelLocker();
   }
@@ -136,7 +129,6 @@ export function createWardrobe(app) {
         el('b', { text: it ? app.itemName(it) : 'None' })
       );
     };
-    const looks = [...app.WARD.game.filter(Boolean).map(r => lookCard(r, 'game')), ...app.WARD.custom.map(r => lookCard(r, 'custom'))];
     return [
       head('Wardrobe'),
       el(
@@ -145,9 +137,7 @@ export function createWardrobe(app) {
         GROUPS.map(([g, fs]) => {
           const fields = fs.filter(f => app.R.ITEMS[f].length);
           return fields.length ? [el('h3', { text: g }), el('div', { class: 'slots' }, fields.map(tile))] : null;
-        }),
-        el('h3', { text: 'Saved looks' }),
-        el('div', { class: 'looks' }, looks, el('button', { class: 'look add', title: 'Save look', text: '+', onclick: app.saveAs }))
+        })
       ),
     ];
   }
