@@ -92,3 +92,29 @@ test(`at most ${bugs.BUGS_PER_HOUR} reports an hour from one address, failed sen
   assert.equal((await post({ what: 'again' }, { ip: '2.2.2.2' }))[0], 429);
   assert.equal((await post({ what: 'other' }, { ip: '3.3.3.3' }))[0], 201);
 });
+
+test('kept reports are read only with the read key, and never carry the contact line', async () => {
+  sq.prepare('DELETE FROM bugs').run();
+  await post({ what: 'first', contact: 'me@example.com' }, { ip: '4.4.4.4' });
+  await post({ what: 'second', steps: 'click' }, { ip: '5.5.5.5' });
+  const KEYED = { ...env, BUG_READ_KEY: 'k'.repeat(40) };
+  const get = async (e, auth, q = '') => {
+    const r = await bugs.onRequestGet({
+      request: new Request(api.SITE + '/api/bugs' + q, { headers: auth ? { Authorization: auth } : {} }),
+      env: e,
+    });
+    return [r.status, await r.json()];
+  };
+  assert.equal((await get(env, 'Bearer ' + 'k'.repeat(40)))[0], 404);
+  assert.equal((await get({ ...env, BUG_READ_KEY: 'short' }, 'Bearer short'))[0], 404);
+  assert.equal((await get(KEYED, ''))[0], 403);
+  assert.equal((await get(KEYED, 'Bearer ' + 'x'.repeat(40)))[0], 403);
+  const [s, b] = await get(KEYED, 'Bearer ' + 'k'.repeat(40));
+  assert.equal(s, 200);
+  assert.deepEqual(
+    b.bugs.map(x => x.what),
+    ['first', 'second']
+  );
+  assert.ok(!JSON.stringify(b).includes('example.com'));
+  assert.deepEqual((await get(KEYED, 'Bearer ' + 'k'.repeat(40), '?after=' + b.bugs[1].at))[1], { bugs: [] });
+});

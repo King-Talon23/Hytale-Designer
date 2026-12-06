@@ -125,3 +125,28 @@ export async function onRequestPost({ request, env }) {
   if (!sent || !sent.ok) return json({ error: 'The report could not be sent. Try again later.' }, 502);
   return json({ ok: true }, 201);
 }
+
+// GET /api/bugs?after=<time>: the kept copies newer than that time, oldest first, for the site owner's own tooling. Needs the
+// BUG_READ_KEY secret as a Bearer token and is off until that secret is set. The contact line is never sent.
+const KEY = /^[\w-]{32,128}$/;
+const sameText = (a, b) => {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return !diff;
+};
+export async function onRequestGet({ request, env }) {
+  const key = env.BUG_READ_KEY || '';
+  if (!env.DB || !KEY.test(key)) return json({ error: 'Not found.' }, 404);
+  const got = /^Bearer ([\w-]{32,128})$/.exec(request.headers.get('Authorization') || '');
+  if (!got || !sameText(got[1], key)) return json({ error: 'Not allowed.' }, 403);
+  await ensure(env.DB);
+  const after = Math.max(0, Number(new URL(request.url).searchParams.get('after')) || 0);
+  const { results } = await env.DB.prepare('SELECT at, report FROM bugs WHERE at > ?1 ORDER BY at LIMIT 50').bind(after).all();
+  return json({
+    bugs: results.map(r => {
+      const o = JSON.parse(r.report);
+      return { at: r.at, what: o.what, steps: o.steps, info: o.info, shot: o.shot };
+    }),
+  });
+}
