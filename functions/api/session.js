@@ -53,6 +53,9 @@ export async function onRequestPost({ request, env }) {
     .filter(x => typeof x === 'string' && x.length <= 80)
     .slice(0, 300);
   const out = { uuid, username: p.username, entitlements: ent, publishing: false };
+  // TEMPORARY check (2026-12-08): does Hytale's account-data service (where the game reads presets and owned cosmetics)
+  // accept this sign-in's token? The answer goes back to this player's own browser only and is not stored.
+  out.probe = await probeAccountData(tokens.access_token);
   if (!switchedOn(env)) return json(out);
   await ensure(env.DB);
   const row = await env.DB.prepare('SELECT banned, sess FROM players WHERE uuid = ?1').bind(uuid).first();
@@ -65,4 +68,17 @@ export async function onRequestPost({ request, env }) {
   const res = json({ ...out, publishing: true });
   res.headers.append('Set-Cookie', await sessionCookie(env, uuid, row ? row.sess || 0 : 0));
   return res;
+}
+
+async function probeAccountData(token) {
+  const one = async path => {
+    try {
+      const r = await fetch('https://account-data.hytale.com' + path, { headers: { Authorization: 'Bearer ' + token } });
+      const text = (await r.text()).slice(0, 20000);
+      return { status: r.status, text };
+    } catch (e) {
+      return { status: 0, text: String(e).slice(0, 200) };
+    }
+  };
+  return { skins: await one('/player-skins'), cosmetics: await one('/my-account/cosmetics') };
 }
