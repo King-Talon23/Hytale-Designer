@@ -229,8 +229,10 @@ function showConnect() {
     e.target.value = '';
     if (f) doConnect(() => game.connect(f, progress));
   };
-  // Chrome and Edge: pick through the file-system picker so the site can remember this Assets.zip and re-read it after a game update
-  if (typeof self.showOpenFilePicker === 'function')
+  // Chrome and Edge: pick through the file-system picker so the site can remember this Assets.zip and re-read it after a game update.
+  // Linux only: that picker refuses every file under Windows' AppData and the Mac's Library ("contains system files"),
+  // which is where the game keeps Assets.zip, so there the ordinary file window is used.
+  if (typeof self.showOpenFilePicker === 'function' && os === 'linux')
     $('zipfile').parentElement.onclick = async e => {
       e.preventDefault();
       if (connecting) return;
