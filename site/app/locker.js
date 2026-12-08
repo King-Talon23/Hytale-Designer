@@ -59,7 +59,7 @@ export function createLocker(app) {
     }
   }
   const savePubMap = () => db.put('meta', 'published', PUBMAP).catch(() => {});
-  const slotsOn = () => auth.enabled && !!app.ACCOUNT; // the in-game slots are the account's presets: nothing to show before sign-in
+  const slotsOn = () => false; /* in-game slots removed 2026-12-08: Hytale gives sites no access to the account's presets */
   const canPublish = () => auth.enabled && PUB.on && PUB.signedIn;
   const publish = guard(async (rec, quiet) => {
     if (app.hasCustom(rec.skin))
@@ -517,34 +517,6 @@ export function createLocker(app) {
     );
   }
   function panelWardrobe() {
-    const gameShelf = slotsOn()
-      ? el(
-          'div',
-          { class: 'shelf game' },
-          el(
-            'h3',
-            {},
-            el('span', { text: 'In-game slots' }),
-            el('em', { text: `${app.WARD.game.filter(Boolean).length} / ${store.GAME_SLOTS}` })
-          ),
-          el(
-            'div',
-            { class: 'cards' },
-            app.WARD.game.map((r, i) => card(r, 'game', i))
-          )
-        )
-      : el(
-          'div',
-          { class: 'shelf game off', onclick: () => say(NEED('your in-game presets')) },
-          el('h3', {}, el('span', { text: 'In-game slots' }), el('em', { text: 'WIP' })),
-          el(
-            'div',
-            { class: 'cards' },
-            Array.from({ length: store.GAME_SLOTS }, (_, i) =>
-              el('div', { class: 'skin empty game' }, el('div', { class: 'pic' }), el('b', { text: 'Slot ' + (i + 1) }))
-            )
-          )
-        );
     const customShelf = el(
       'div',
       { class: 'shelf custom', ...shelfDrop },
@@ -563,17 +535,7 @@ export function createLocker(app) {
           : null
       )
     );
-    return [
-      head('Locker'),
-      el(
-        'div',
-        { class: 'pbody' },
-        gameSteps(),
-        folderRow(),
-        accountRow(),
-        ...(slotsOn() ? [gameShelf, customShelf] : [customShelf, gameShelf])
-      ),
-    ];
+    return [head('Locker'), el('div', { class: 'pbody' }, gameSteps(), folderRow(), accountRow(), customShelf)];
   }
   async function refreshWard() {
     setWard(await store.list());

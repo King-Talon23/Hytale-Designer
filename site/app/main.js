@@ -563,24 +563,23 @@ async function startApp(st0) {
   drawAcct();
   await loadPub();
   const movedOut = {};
-  // the in-game slots wait for Hytale accounts (they will be the account's presets): skins kept in them move to My skins
-  if (!(auth.enabled && ACCOUNT))
-    for (const g of WARD.game)
-      if (g) {
-        try {
-          const used = new Set((await store.list()).custom.map(r => r.name));
-          let nm = g.name,
-            k = 2;
-          while (used.has(nm)) nm = cleanName(clip(g.name, 37) + ' ' + k++);
-          const r = await store.saveCustom(nm, g.skin);
-          if (r) {
-            await store.remove(g.id);
-            movedOut[g.id] = r;
-          }
-        } catch (e) {
-          console.warn(e);
+  // the in-game slots are gone (Hytale gives sites no access to the account's presets): skins kept in them move to My skins
+  for (const g of WARD.game)
+    if (g) {
+      try {
+        const used = new Set((await store.list()).custom.map(r => r.name));
+        let nm = g.name,
+          k = 2;
+        while (used.has(nm)) nm = cleanName(clip(g.name, 37) + ' ' + k++);
+        const r = await store.saveCustom(nm, g.skin);
+        if (r) {
+          await store.remove(g.id);
+          movedOut[g.id] = r;
         }
+      } catch (e) {
+        console.warn(e);
       }
+    }
   for (const g of WARD.game)
     if (g && !movedOut[g.id] && hasCustom(g.skin)) {
       try {
