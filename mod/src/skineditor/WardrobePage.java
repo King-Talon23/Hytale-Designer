@@ -44,6 +44,7 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
     private int hovered = -2;                                   // the hanger under the pointer: -1 = own skin, 0.. = bottom rack, -2 = none
     static final String NO_PIC = "UI/Custom/Pages/Memories/MissingIcon.png";
     private List<Wardrobe.Look> looks = List.of();
+    private int favCount = 0;
     private String status = "";
     private volatile boolean gone;                              // closed or dismissed: no more updates for this page
     static final int FOLD_STEPS = 12, FOLD_STEP_MS = 40, FOLD_HOLD_MS = 120;   // the doors shut a moment, then half a second to open
@@ -58,26 +59,34 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
     public void build(@Nonnull Ref<EntityStore> ref, @Nonnull UICommandBuilder ui, @Nonnull UIEventBuilder ev, @Nonnull Store<EntityStore> store) {
         ui.append(layout);
         looks = wardrobe.looks();
+        favCount = 0;
+        for (Wardrobe.Look l : looks) if (l.fav()) favCount++;
+        int otherCount = looks.size() - favCount;
         int show = -1; String worn = wardrobe.wornName();      // open with the worn skin in view, or the one last touched at this wardrobe
         for (int i = 0; i < looks.size(); i++) if (looks.get(i).name().equals(worn)) show = i;
         Integer last = spot == null ? null : wardrobe.pageAt(spot);
         if (last != null && last < looks.size()) show = last;
         for (int i = 0; i < looks.size(); i++) {
-            ui.append("#Grid", CARD);
-            String card = "#Grid[" + i + "] ";
+            boolean fav = i < favCount;
+            String grid = fav ? "#FavGrid" : "#Grid";
+            int idx = fav ? i : i - favCount;
+            ui.append(grid, CARD);
+            String card = grid + "[" + idx + "] ";
             bind(ev, card + "#Card", Integer.toString(i));
             ui.set(card + "#Name.Text", looks.get(i).name());
-            ui.set(card + "#Fav.Visible", looks.get(i).fav());
+            ui.set(card + "#Fav.Visible", fav);
             String pic = looks.get(i).picture();
             ui.set(card + "#Pic.AssetPath", pic != null ? pic : NO_PIC);
         }
-        if (show > 0) ui.set("#Grid.ScrollChildIndexIntoView", show);
+        if (show > 0 && show < favCount) ui.set("#FavGrid.ScrollChildIndexIntoView", show);
+        else if (show > favCount) ui.set("#Grid.ScrollChildIndexIntoView", show - favCount);
         String own = wardrobe.ownPicture(who.getUuid());
         if (own != null) ui.set("#OwnPic.AssetPath", own);
         ui.set("#OwnName.Text", who.getUsername());
         bind(ev, "#OwnCard", "own");
-        ui.set("#Count.Text", looks.size() + " / 50");
-        ui.set("#Empty.Visible", looks.isEmpty());
+        ui.set("#FavEmpty.Visible", favCount == 0);
+        ui.set("#Count.Text", Integer.toString(otherCount));
+        ui.set("#Empty.Visible", otherCount == 0);
         render(ui);
         var world = store.getExternalData().getWorld();
         int[][] doors = doorPlaces(layout);
@@ -193,7 +202,7 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
      *  hanger. Shoulders sit 32% down a site picture and 36% down the game's own avatar picture (0.617 as wide as tall). */
     private void render(UICommandBuilder ui) {
         for (int i = 0; i < looks.size(); i++) {
-            String card = "#Grid[" + i + "] ";
+            String card = i < favCount ? "#FavGrid[" + i + "] " : "#Grid[" + (i - favCount) + "] ";
             boolean lift = hovered == i; int s = lift ? 102 : 86, up = lift ? LIFT : 0;
             ui.setObject(card + "#Hanger.Anchor", box(16, 23 - up, 63, 86));
             ui.setObject(card + "#Pic.Anchor", box(47 - s / 2, 96 - up - Math.round(s * 0.32f), s, s));
