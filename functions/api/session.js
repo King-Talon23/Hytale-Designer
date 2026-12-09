@@ -57,6 +57,11 @@ export async function onRequestPost({ request, env }) {
   out.claims = { userinfo: me, idToken: claimsOf(tokens.id_token), scope: tokens.scope || null };
   if (!switchedOn(env)) return json(out);
   await ensure(env.DB);
+  /* TEMPORARY (2026-12-09): keep what Hytale shared with the latest sign-in, readable by that player at /api/me */
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS signin_claims (uuid TEXT PRIMARY KEY, claims TEXT, at INTEGER)').run();
+  await env.DB.prepare('INSERT OR REPLACE INTO signin_claims (uuid, claims, at) VALUES (?1, ?2, ?3)')
+    .bind(uuid, JSON.stringify(out.claims).slice(0, 20000), Date.now())
+    .run();
   const row = await env.DB.prepare('SELECT banned, sess FROM players WHERE uuid = ?1').bind(uuid).first();
   if (row && row.banned) return json(out);
   await env.DB.prepare(
