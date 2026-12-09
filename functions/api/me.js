@@ -17,6 +17,10 @@ export async function onRequestGet({ request, env }) {
     .catch(() => null);
   return json({
     claims: c ? { at: c.at, ...JSON.parse(c.claims) } : null,
+    signedInAt: (() => {
+      const m = /__Host-se_session=[^.;]+\.(\d+)\./.exec(request.headers.get('Cookie') || '');
+      return m ? new Date(+m[1] - 30 * 864e5).toISOString() : null;
+    })(),
     on: true,
     signedIn: true,
     uuid: me.uuid,
