@@ -66,7 +66,7 @@ public final class SkinEditorPlugin extends JavaPlugin {
         "undertop", "overtop", "shoes", "headAccessory", "faceAccessory", "earAccessory", "skinFeature", "gloves", "cape" };
     static final Set<String> SLOTS = Set.of(FIELDS);
     static final String LIVE = "SkinEditor_Live";
-    static final String VERSION = "1.4.0";
+    static final String VERSION = "1.5.1";
     static final String WARDROBE_ITEM = "HytaleDesigner_Wardrobe";
     static final Pattern WORD = Pattern.compile("^[A-Za-z0-9_ -]{1,64}$");
     static final Map<String, String> GENERIC = Map.of("Short", "GenericShort", "Medium", "GenericMedium", "Long", "GenericLong");   // Cosmetics/CharacterCreator/HaircutFallbacks.json
@@ -86,7 +86,7 @@ public final class SkinEditorPlugin extends JavaPlugin {
     public SkinEditorPlugin(JavaPluginInit init) {
         super(init);
         // the live pack must be a valid pack before the server loads asset packs (after plugins are found, before setup)
-        try { locate(); ensureLivePack(); syncAssets(true); syncAnims(true); wardrobe.prune(); wardrobe.looks(); } catch (Throwable ignored) { }   // prune before the packs are read: removing a file after that crashes clients
+        try { locate(); ensureLivePack(); syncAssets(true); syncAnims(true); wardrobe.prune(localPlayer()); } catch (Throwable ignored) { }   // prune before the packs are read: removing a file after that crashes clients
         try { WardrobeSets.write(modsDir.resolve(LIVE), assetsZip()); } catch (Throwable e) { System.err.println("[Hytale Designer Sync] could not set up the game's wardrobes: " + e); }   // the game's own wardrobes open the wardrobe screen
         // a world only loads packs it was told about (single-player worlds start with "default mods enabled" off), so the live pack is
         // switched on here, unless the player turned it off themselves
@@ -130,7 +130,7 @@ public final class SkinEditorPlugin extends JavaPlugin {
         try {
             if (!ref.isValid()) return; Store<EntityStore> store = ref.getStore();
             PlayerRef pr = store.getComponent(ref, PlayerRef.getComponentType()); if (pr == null) return;
-            UUID id = pr.getUuid(); tick.execute(() -> wardrobe.ownPicture(id));   // ready before the wardrobe is first opened
+            UUID id = pr.getUuid(); tick.execute(() -> wardrobe.ownPicture(id, true));   // ready before the wardrobe is first opened
             Path given = getDataDirectory().resolve("wardrobe-given.txt");
             List<String> who = Files.isRegularFile(given) ? Files.readAllLines(given) : new ArrayList<>();
             if (who.contains(pr.getUuid().toString())) return;
@@ -183,6 +183,7 @@ public final class SkinEditorPlugin extends JavaPlugin {
     private void step() {
         if (++steps % 10 == 0) chooseFolder(false);   // follow the folder the site actually writes to
         markFolder();
+        try { wardrobe.step(); } catch (Exception e) { getLogger().atWarning().log("[Hytale Designer Sync] skin pictures: " + e); }
         try { syncAssets(false); syncAnims(false); } catch (Exception e) { getLogger().atWarning().log("[Hytale Designer Sync] sync: " + e); }
         try {
             UUID me = localPlayer(); if (me == null) return;

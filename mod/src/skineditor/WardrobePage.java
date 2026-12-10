@@ -47,6 +47,8 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
     private int favCount = 0;
     private String status = "";
     private volatile boolean gone;                              // closed or dismissed: no more updates for this page
+    private Ref<EntityStore> ref; private Store<EntityStore> store;
+    private volatile boolean again;                             // drawn again after a picture reload: the doors are already open
     static final int FOLD_STEPS = 12, FOLD_STEP_MS = 40, FOLD_HOLD_MS = 120;   // the doors shut a moment, then half a second to open
     static final double DOOR_OPEN = 160;                        // degrees the open doors are drawn at (render-wardrobe.py's DOOR)
 
@@ -57,6 +59,7 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
 
     @Override
     public void build(@Nonnull Ref<EntityStore> ref, @Nonnull UICommandBuilder ui, @Nonnull UIEventBuilder ev, @Nonnull Store<EntityStore> store) {
+        this.ref = ref; this.store = store; wardrobe.opened(this);
         ui.append(layout);
         looks = wardrobe.looks();
         favCount = 0;
@@ -80,7 +83,7 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
         }
         if (show > 0 && show < favCount) ui.set("#FavGrid.ScrollChildIndexIntoView", show);
         else if (show > favCount) ui.set("#Grid.ScrollChildIndexIntoView", show - favCount);
-        String own = wardrobe.ownPicture(who.getUuid());
+        String own = wardrobe.ownPicture(who.getUuid(), false);
         if (own != null) ui.set("#OwnPic.AssetPath", own);
         ui.set("#OwnName.Text", who.getUsername());
         bind(ev, "#OwnCard", "own");
@@ -91,11 +94,18 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
         var world = store.getExternalData().getWorld();
         int[][] doors = doorPlaces(layout);
         drawn = hasFrames(layout);
-        if (doors != null) for (int k = 1; k <= FOLD_STEPS; k++) {
+        if (doors != null && again) for (String side : new String[] {"L", "R"}) { ui.set("#Shut" + side + ".Visible", false); ui.set("#Open" + side + ".Visible", true); }
+        else if (doors != null) for (int k = 1; k <= FOLD_STEPS; k++) {
             int step = k;
             CompletableFuture.delayedExecutor(FOLD_HOLD_MS + (long) k * FOLD_STEP_MS, TimeUnit.MILLISECONDS)
                 .execute(() -> world.execute(() -> { if (showing(ref, store)) fold(doors, step); }));
         }
+    }
+
+    /** the client has reloaded its pictures: build the screen afresh, or it keeps showing pieces of the wrong ones */
+    void redraw() {
+        Ref<EntityStore> r = ref; Store<EntityStore> s = store; if (r == null || s == null) return;
+        s.getExternalData().getWorld().execute(() -> { if (!showing(r, s)) { wardrobe.closed(this); return; } again = true; rebuild(); });
     }
 
     /** this page is still the one the player has open (an update meant for it must never reach another page) */
@@ -135,7 +145,7 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
     /** one step of the doors folding open: eased out to DOOR_OPEN; up to 90 degrees the shut front narrows to its hinge (the
      *  wardrobe's outer edge), past it the open inside widens out from there (as wide as drawn at DOOR_OPEN) */
     private void fold(int[][] d, int step) {
-        if (gone) return;
+        if (gone || again) return;
         if (drawn) {                                                  // a set with the swing drawn in 3D: one picture a step, no squeezing
             UICommandBuilder ui = new UICommandBuilder();
             for (String side : new String[] {"L", "R"}) {
@@ -167,7 +177,7 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
     }
 
     @Override
-    public void onDismiss(@Nonnull Ref<EntityStore> ref, @Nonnull Store<EntityStore> store) { gone = true; super.onDismiss(ref, store); }
+    public void onDismiss(@Nonnull Ref<EntityStore> ref, @Nonnull Store<EntityStore> store) { gone = true; wardrobe.closed(this); super.onDismiss(ref, store); }
 
     private static void bind(UIEventBuilder ev, String sel, String slot) {
         ev.addEventBinding(CustomUIEventBindingType.Activating, sel, EventData.of("Type", "Wear").append("Slot", slot), false);
@@ -190,7 +200,7 @@ final class WardrobePage extends InteractiveCustomUIPage<WardrobePage.Event> {
                 try { if (i == -1) wardrobe.wearOwn(); else wardrobe.wear(looks.get(i)); }
                 catch (Exception ex) { status = "Could not change: " + ex.getMessage(); break; }
                 dressNow.accept(ref, who.getUuid());                           // the skin changes the moment it is chosen, not at the next tick
-                gone = true; close(); return;                                // chosen: the wardrobe shuts, the player walks off in it
+                gone = true; wardrobe.closed(this); close(); return;                                // chosen: the wardrobe shuts, the player walks off in it
             }
             default -> { return; }
         }

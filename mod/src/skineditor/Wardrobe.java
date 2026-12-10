@@ -36,8 +36,39 @@ final class Wardrobe {
 
     Wardrobe(Supplier<Path> skinsDir, Supplier<Path> liveCommon, Supplier<Path> userData) { this.skinsDir = skinsDir; this.liveCommon = liveCommon; this.userData = userData; }
 
-    /** the saved skins, starred ones ("favourite" in the file, set on the site) first, then by name; each picture copied into the live pack */
-    synchronized List<Look> looks() {
+    /** new pictures make the client reload its UI pictures, which scrambles any wardrobe screen open at that moment: so pictures are
+     *  written by the plugin's once-a-second step (and at world start), never by the opening screen, and screens open during a
+     *  reload are drawn again once it is over */
+    static final long RELOAD_MS = 4500;                         // measured 3.3 s from the file to the client being done
+    private volatile long wroteAt;                              // when a picture was last written, 0 once the open screens were drawn again
+    private final Set<WardrobePage> open = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private long seen, synced;                                  // the skins folder's state last step, and the one whose pictures are in the pack
+
+    void opened(WardrobePage p) { open.add(p); }
+    void closed(WardrobePage p) { open.remove(p); }
+
+    /** once a second: pictures of newly saved skins go into the live pack, when the folder has been quiet for a step */
+    synchronized void step() {
+        long now = folderState();
+        if (now != synced && now == seen) { looks(true); synced = now; }
+        seen = now;
+        if (wroteAt != 0 && System.currentTimeMillis() - wroteAt > RELOAD_MS) { wroteAt = 0; for (WardrobePage p : open) p.redraw(); }
+    }
+
+    private long folderState() {
+        Path dir = skinsDir.get() == null ? null : skinsDir.get().resolve("My skins"); if (dir == null || !Files.isDirectory(dir)) return 0;
+        long h = 1;
+        try (Stream<Path> s = Files.list(dir)) {
+            for (Path p : (Iterable<Path>) s.sorted()::iterator) h = 31 * h + java.util.Objects.hash(p.getFileName().toString(), Files.size(p), Files.getLastModifiedTime(p).toMillis());
+        } catch (Exception e) { return seen + 1; }              // a file came or went meanwhile: look again next step
+        return h;
+    }
+
+    /** the saved skins as the pack has them now: a picture not in it yet is left out */
+    List<Look> looks() { return looks(false); }
+
+    /** the saved skins, starred ones ("favourite" in the file, set on the site) first, then by name; write: each picture copied into the live pack */
+    synchronized List<Look> looks(boolean write) {
         List<Look> out = new ArrayList<>(); Path dir = skinsDir.get() == null ? null : skinsDir.get().resolve("My skins");
         if (dir == null || !Files.isDirectory(dir)) return out;
         List<Path> files = new ArrayList<>();
@@ -54,34 +85,47 @@ final class Wardrobe {
                 Set<String> keep = new HashSet<>();
                 if (j.has("keepOwn") && j.get("keepOwn").isJsonArray()) for (JsonElement k : j.getAsJsonArray("keepOwn")) if (k.isJsonPrimitive() && SkinEditorPlugin.SLOTS.contains(k.getAsString())) keep.add(k.getAsString());
                 boolean fav = j.has("favourite") && j.get("favourite").isJsonPrimitive() && j.get("favourite").getAsBoolean();
-                out.add(new Look(name, j.getAsJsonObject("skin"), keep, picture(dir.resolve(stem + ".png")), fav));
+                out.add(new Look(name, j.getAsJsonObject("skin"), keep, picture(dir.resolve(stem + ".png"), write), fav));
             } catch (Exception e) { /* a broken file is skipped */ }
         }
         out.sort(Comparator.comparing(l -> !l.fav()));     // stable: name order kept within each group
         return out.size() > 60 ? new ArrayList<>(out.subList(0, 60)) : out;
     }
 
-    private String picture(Path png) {
+    private String picture(Path png, boolean write) {
         try {
             if (!Files.isRegularFile(png) || Files.size(png) > 1_000_000) return null;
             byte[] b = Files.readAllBytes(png); if (b.length < 8 || (b[0] & 0xff) != 0x89 || b[1] != 'P') return null;
-            return picture(b);
+            return picture(b, write);
         } catch (Exception e) { return null; }
     }
 
-    private String picture(byte[] b) {
+    /** the picture's own chunks only: Firefox adds a random one (deBG) to every PNG it makes, so a skin saved again unchanged had a new name */
+    private static int pictureHash(byte[] b) {
+        int h = 1, i = 8; boolean end = false;
+        while (i + 12 <= b.length && !end) {
+            int n = java.nio.ByteBuffer.wrap(b, i, 4).getInt(); if (n < 0 || n > b.length - i - 12) break;
+            String type = new String(b, i + 4, 4, java.nio.charset.StandardCharsets.US_ASCII); end = type.equals("IEND");
+            if (Set.of("IHDR", "PLTE", "tRNS", "IDAT").contains(type)) for (int k = i + 4; k < i + 8 + n; k++) h = 31 * h + b[k];
+            i += 12 + n;
+        }
+        if (!end) throw new IllegalArgumentException("not a whole PNG");   // still being written
+        return h;
+    }
+
+    private String picture(byte[] b, boolean write) {
         Path common = liveCommon.get(); if (common == null) return null;
         try {
             // the client reads UI pictures from the @2x file (a plain one alone draws nothing); the page names the plain path
-            String name = String.format("%08x", java.util.Arrays.hashCode(b));
-            Path out = common.resolve(PICS + name + "@2x.png"); if (!Files.isRegularFile(out)) { Files.createDirectories(out.getParent()); Files.write(out, b); }
+            String name = String.format("%08x", pictureHash(b));
+            Path out = common.resolve(PICS + name + "@2x.png"); if (!Files.isRegularFile(out)) { if (!write) return null; Files.createDirectories(out.getParent()); Files.write(out, b); wroteAt = System.currentTimeMillis(); }
             return PICS + name + ".png";
         } catch (Exception e) { return null; }
     }
 
     /** the player's own skin as the game drew it for the account (UserData/CachedAvatarPreviews/<uuid>.png), its flat backdrop
      *  taken out so it hangs like the others; null when the game has not drawn one on this PC */
-    String ownPicture(java.util.UUID who) {
+    String ownPicture(java.util.UUID who, boolean write) {
         Path ud = userData.get(); if (ud == null || who == null) return null;
         Path f = ud.resolve("CachedAvatarPreviews").resolve(who + ".png");
         try {
@@ -102,7 +146,7 @@ final class Wardrobe {
                 if (x > 0) q.add(i - 1); if (x < w - 1) q.add(i + 1); if (y > 0) q.add(i - w); if (y < h - 1) q.add(i + w);
             }
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream(); javax.imageio.ImageIO.write(im, "png", out);
-            return picture(out.toByteArray());
+            return picture(out.toByteArray(), write);
         } catch (Exception e) { return null; }
     }
 
@@ -112,9 +156,10 @@ final class Wardrobe {
     }
 
     /** removes pictures no saved skin uses any more (world start only: a picture removed while a client draws it can crash it) */
-    synchronized void prune() {
+    synchronized void prune(java.util.UUID me) {
         Path common = liveCommon.get(); if (common == null) return; Path dir = common.resolve(PICS); if (!Files.isDirectory(dir)) return;
-        Set<String> keep = new HashSet<>(); for (Look l : looks()) if (l.picture() != null) keep.add(Path.of(l.picture()).getFileName().toString().replace(".png", "@2x.png"));
+        Set<String> keep = new HashSet<>(); for (Look l : looks(true)) if (l.picture() != null) keep.add(Path.of(l.picture()).getFileName().toString().replace(".png", "@2x.png"));
+        String own = ownPicture(me, true); if (own != null) keep.add(Path.of(own).getFileName().toString().replace(".png", "@2x.png"));
         try (Stream<Path> s = Files.list(dir)) { for (Path p : (Iterable<Path>) s::iterator) if (!keep.contains(p.getFileName().toString())) Files.deleteIfExists(p); } catch (Exception ignored) { }
     }
 
