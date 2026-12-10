@@ -53,15 +53,8 @@ export async function onRequestPost({ request, env }) {
     .filter(x => typeof x === 'string' && x.length <= 80)
     .slice(0, 300);
   const out = { uuid, username: p.username, entitlements: ent, publishing: false };
-  /* TEMPORARY (2026-12-08): what Hytale shares with this sign-in (userinfo and the ID token's claims, never the tokens), for the player's own browser */
-  out.claims = { userinfo: me, idToken: claimsOf(tokens.id_token), scope: tokens.scope || null };
   if (!switchedOn(env)) return json(out);
   await ensure(env.DB);
-  /* TEMPORARY (2026-12-09): keep what Hytale shared with the latest sign-in, readable by that player at /api/me */
-  await env.DB.prepare('CREATE TABLE IF NOT EXISTS signin_claims (uuid TEXT PRIMARY KEY, claims TEXT, at INTEGER)').run();
-  await env.DB.prepare('INSERT OR REPLACE INTO signin_claims (uuid, claims, at) VALUES (?1, ?2, ?3)')
-    .bind(uuid, JSON.stringify(out.claims).slice(0, 20000), Date.now())
-    .run();
   const row = await env.DB.prepare('SELECT banned, sess FROM players WHERE uuid = ?1').bind(uuid).first();
   if (row && row.banned) return json(out);
   await env.DB.prepare(
@@ -72,15 +65,4 @@ export async function onRequestPost({ request, env }) {
   const res = json({ ...out, publishing: true });
   res.headers.append('Set-Cookie', await sessionCookie(env, uuid, row ? row.sess || 0 : 0));
   return res;
-}
-
-function claimsOf(jwt) {
-  try {
-    const part = String(jwt).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    const c = JSON.parse(atob(part));
-    for (const k of ['nonce', 'at_hash', 'c_hash', 'sid', 'jti']) delete c[k];
-    return c;
-  } catch {
-    return null;
-  }
 }

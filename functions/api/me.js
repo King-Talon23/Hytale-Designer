@@ -10,17 +10,7 @@ export async function onRequestGet({ request, env }) {
   const { results } = await env.DB.prepare('SELECT id, name, hidden, updated FROM skins WHERE owner_uuid = ?1 ORDER BY updated DESC')
     .bind(me.uuid)
     .all();
-  /* TEMPORARY (2026-12-09): what Hytale shared with this player's latest sign-in */
-  const c = await env.DB.prepare('SELECT claims, at FROM signin_claims WHERE uuid = ?1')
-    .bind(me.uuid)
-    .first()
-    .catch(() => null);
   return json({
-    claims: c ? { at: c.at, ...JSON.parse(c.claims) } : null,
-    signedInAt: (() => {
-      const m = /__Host-se_session=[^.;]+\.(\d+)\./.exec(request.headers.get('Cookie') || '');
-      return m ? new Date(+m[1] - 30 * 864e5).toISOString() : null;
-    })(),
     on: true,
     signedIn: true,
     uuid: me.uuid,
@@ -39,10 +29,6 @@ export async function onRequestDelete({ request, env }) {
     env.DB.prepare('DELETE FROM supporters_pending WHERE username = lower(?1)').bind(me.username),
     env.DB.prepare('DELETE FROM players WHERE uuid = ?1').bind(me.uuid),
   ]);
-  await env.DB.prepare('DELETE FROM signin_claims WHERE uuid = ?1')
-    .bind(me.uuid)
-    .run()
-    .catch(() => {});
   const res = json({ ok: true });
   res.headers.append('Set-Cookie', clearCookie);
   return res;

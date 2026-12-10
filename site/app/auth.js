@@ -81,13 +81,6 @@ export async function finish(query) {
   if (!r || !r.ok || !p) throw new Error((p && p.error) || 'Hytale did not accept the sign-in. Try again.');
   if (typeof p.uuid !== 'string' || typeof p.username !== 'string' || !UUID.test(p.uuid) || !NAME.test(p.username))
     throw new Error('No game profile was shared. Sign in again and pick a profile.');
-  /* TEMPORARY (2026-12-08): keep what Hytale shared for this tab only */
-  if (p.claims)
-    try {
-      sessionStorage.setItem('hy_claims', JSON.stringify(p.claims));
-    } catch {
-      /* storage off */
-    }
   const ent = Array.isArray(p.entitlements) ? p.entitlements : [];
   const account = {
     uuid: p.uuid.toLowerCase(),
