@@ -25,45 +25,45 @@ $C.@PageOverlay {
   LayoutMode: Middle;
 
   Group {
-    Anchor: (Width: 1320, Height: 848);
+    Anchor: (Width: 1433, Height: 856);
 
     Label {
-      Anchor: (Left: 0, Top: 0, Width: 1320, Height: 40);
+      Anchor: (Left: 0, Top: 0, Width: 1433, Height: 40);
       Text: "Wardrobe";
       Style: (...$C.@TitleStyle, FontSize: 22, HorizontalAlignment: Center, LetterSpacing: 1);
     }
 
     Group {
-      Anchor: (Left: 0, Top: 40, Width: 1320, Height: 782);
+      Anchor: (Left: 0, Top: 40, Width: 1433, Height: 790);
 
       // the wardrobe's body, its open doors (shown once folded out) and, last, its shut doors over the racks: the page folds the
       // doors open on their hinges when the screen opens (render-wardrobe.py writes these blocks)
       // @doors {
       Group #Body {
-        Anchor: (Left: 249, Top: 2, Width: 822, Height: 778);
+        Anchor: (Left: 270, Top: 2, Width: 893, Height: 786);
         Background: (TexturePath: "Wardrobe_Temple_Light.png");
       }
       Group #OpenL {
-        Anchor: (Left: 2, Top: 65, Width: 353, Height: 422);
+        Anchor: (Left: 2, Top: 72, Width: 383, Height: 458);
         Background: (TexturePath: "Wardrobe_Temple_Light_OpenL.png");
         Visible: false;
       }
       Group #OpenR {
-        Anchor: (Left: 965, Top: 65, Width: 353, Height: 422);
+        Anchor: (Left: 1048, Top: 72, Width: 383, Height: 458);
         Background: (TexturePath: "Wardrobe_Temple_Light_OpenR.png");
         Visible: false;
       }
       // @doors }
 
       Label {
-        Anchor: (Left: 430, Top: 80, Width: 300, Height: 18);
+        Anchor: (Left: 486, Top: 88, Width: 300, Height: 18);
         Text: "Hytale & Favourites";
         Style: @HeadStyle;
       }
 
       // the player's own skin, worn whenever no Locker skin is
       Group {
-        Anchor: (Left: 422, Top: 78, Width: 94, Height: 200);
+        Anchor: (Left: 478, Top: 86, Width: 94, Height: 200);
 
 
         Button #OwnCard {
@@ -108,11 +108,11 @@ $C.@PageOverlay {
           DraggedHandle: #ecdcb8(0.9),
           OnlyVisibleWhenHovered: true
         );
-        Anchor: (Left: 516, Top: 78, Width: 376, Height: 200);
+        Anchor: (Left: 572, Top: 86, Width: 376, Height: 200);
       }
 
       Label #FavEmpty {
-        Anchor: (Left: 516, Top: 78, Width: 376, Height: 200);
+        Anchor: (Left: 572, Top: 86, Width: 376, Height: 200);
         Text: "Star skins on Hytale Designer";
         Style: (...@HeadStyle, TextColor: #8f7c58, HorizontalAlignment: Center);
         Visible: false;
@@ -130,11 +130,11 @@ $C.@PageOverlay {
           DraggedHandle: #ecdcb8(0.9),
           OnlyVisibleWhenHovered: true
         );
-        Anchor: (Left: 422, Top: 279, Width: 470, Height: 200);
+        Anchor: (Left: 478, Top: 287, Width: 470, Height: 200);
       }
 
       Label #Empty {
-        Anchor: (Left: 422, Top: 279, Width: 470, Height: 200);
+        Anchor: (Left: 478, Top: 287, Width: 470, Height: 200);
         Text: "No saved skins";
         Style: (...@HeadStyle, HorizontalAlignment: Center);
         Visible: false;
@@ -142,7 +142,7 @@ $C.@PageOverlay {
 
       Group {
         LayoutMode: Left;
-        Anchor: (Left: 430, Top: 273, Width: 458, Height: 28);
+        Anchor: (Left: 486, Top: 281, Width: 458, Height: 28);
 
         Label {
           Text: "Designer skins";
@@ -164,120 +164,120 @@ $C.@PageOverlay {
 
       // @swing {
       Group #ShutL {
-        Anchor: (Left: 304, Top: 63, Width: 353, Height: 408);
+        Anchor: (Left: 329, Top: 70, Width: 384, Height: 442);
         Background: (TexturePath: "Wardrobe_Temple_Light_ShutL.png");
       }
       Group #ShutR {
-        Anchor: (Left: 657, Top: 63, Width: 359, Height: 408);
+        Anchor: (Left: 713, Top: 70, Width: 390, Height: 442);
         Background: (TexturePath: "Wardrobe_Temple_Light_ShutR.png");
       }
       Group #F1L {
-        Anchor: (Left: 298, Top: 64, Width: 337, Height: 425);
+        Anchor: (Left: 324, Top: 70, Width: 365, Height: 462);
         Background: (TexturePath: "Wardrobe_Temple_Light_F1L.png");
         Visible: false;
       }
       Group #F1R {
-        Anchor: (Left: 685, Top: 64, Width: 337, Height: 425);
+        Anchor: (Left: 743, Top: 70, Width: 366, Height: 463);
         Background: (TexturePath: "Wardrobe_Temple_Light_F1R.png");
         Visible: false;
       }
       Group #F2L {
-        Anchor: (Left: 299, Top: 65, Width: 249, Height: 438);
+        Anchor: (Left: 324, Top: 71, Width: 270, Height: 477);
         Background: (TexturePath: "Wardrobe_Temple_Light_F2L.png");
         Visible: false;
       }
       Group #F2R {
-        Anchor: (Left: 773, Top: 64, Width: 248, Height: 439);
+        Anchor: (Left: 839, Top: 71, Width: 269, Height: 477);
         Background: (TexturePath: "Wardrobe_Temple_Light_F2R.png");
         Visible: false;
       }
       Group #F3L {
-        Anchor: (Left: 304, Top: 65, Width: 127, Height: 446);
+        Anchor: (Left: 330, Top: 72, Width: 137, Height: 484);
         Background: (TexturePath: "Wardrobe_Temple_Light_F3L.png");
         Visible: false;
       }
       Group #F3R {
-        Anchor: (Left: 890, Top: 65, Width: 126, Height: 446);
+        Anchor: (Left: 966, Top: 71, Width: 136, Height: 485);
         Background: (TexturePath: "Wardrobe_Temple_Light_F3R.png");
         Visible: false;
       }
       Group #F4L {
-        Anchor: (Left: 267, Top: 65, Width: 91, Height: 447);
+        Anchor: (Left: 289, Top: 72, Width: 99, Height: 486);
         Background: (TexturePath: "Wardrobe_Temple_Light_F4L.png");
         Visible: false;
       }
       Group #F4R {
-        Anchor: (Left: 963, Top: 65, Width: 91, Height: 447);
+        Anchor: (Left: 1045, Top: 72, Width: 98, Height: 486);
         Background: (TexturePath: "Wardrobe_Temple_Light_F4R.png");
         Visible: false;
       }
       Group #F5L {
-        Anchor: (Left: 182, Top: 65, Width: 176, Height: 445);
+        Anchor: (Left: 197, Top: 72, Width: 192, Height: 484);
         Background: (TexturePath: "Wardrobe_Temple_Light_F5L.png");
         Visible: false;
       }
       Group #F5R {
-        Anchor: (Left: 962, Top: 65, Width: 176, Height: 446);
+        Anchor: (Left: 1044, Top: 72, Width: 191, Height: 484);
         Background: (TexturePath: "Wardrobe_Temple_Light_F5R.png");
         Visible: false;
       }
       Group #F6L {
-        Anchor: (Left: 110, Top: 65, Width: 250, Height: 441);
+        Anchor: (Left: 119, Top: 72, Width: 271, Height: 479);
         Background: (TexturePath: "Wardrobe_Temple_Light_F6L.png");
         Visible: false;
       }
       Group #F6R {
-        Anchor: (Left: 961, Top: 65, Width: 249, Height: 441);
+        Anchor: (Left: 1043, Top: 72, Width: 270, Height: 479);
         Background: (TexturePath: "Wardrobe_Temple_Light_F6R.png");
         Visible: false;
       }
       Group #F7L {
-        Anchor: (Left: 62, Top: 65, Width: 297, Height: 436);
+        Anchor: (Left: 67, Top: 72, Width: 322, Height: 474);
         Background: (TexturePath: "Wardrobe_Temple_Light_F7L.png");
         Visible: false;
       }
       Group #F7R {
-        Anchor: (Left: 961, Top: 65, Width: 297, Height: 436);
+        Anchor: (Left: 1043, Top: 72, Width: 323, Height: 474);
         Background: (TexturePath: "Wardrobe_Temple_Light_F7R.png");
         Visible: false;
       }
       Group #F8L {
-        Anchor: (Left: 33, Top: 65, Width: 325, Height: 431);
+        Anchor: (Left: 35, Top: 72, Width: 353, Height: 468);
         Background: (TexturePath: "Wardrobe_Temple_Light_F8L.png");
         Visible: false;
       }
       Group #F8R {
-        Anchor: (Left: 962, Top: 65, Width: 326, Height: 431);
+        Anchor: (Left: 1044, Top: 72, Width: 354, Height: 468);
         Background: (TexturePath: "Wardrobe_Temple_Light_F8R.png");
         Visible: false;
       }
       Group #F9L {
-        Anchor: (Left: 16, Top: 65, Width: 341, Height: 427);
+        Anchor: (Left: 17, Top: 72, Width: 370, Height: 464);
         Background: (TexturePath: "Wardrobe_Temple_Light_F9L.png");
         Visible: false;
       }
       Group #F9R {
-        Anchor: (Left: 963, Top: 65, Width: 342, Height: 427);
+        Anchor: (Left: 1046, Top: 72, Width: 370, Height: 464);
         Background: (TexturePath: "Wardrobe_Temple_Light_F9R.png");
         Visible: false;
       }
       Group #F10L {
-        Anchor: (Left: 7, Top: 65, Width: 349, Height: 424);
+        Anchor: (Left: 7, Top: 72, Width: 379, Height: 461);
         Background: (TexturePath: "Wardrobe_Temple_Light_F10L.png");
         Visible: false;
       }
       Group #F10R {
-        Anchor: (Left: 964, Top: 65, Width: 349, Height: 424);
+        Anchor: (Left: 1047, Top: 72, Width: 379, Height: 460);
         Background: (TexturePath: "Wardrobe_Temple_Light_F10R.png");
         Visible: false;
       }
       Group #F11L {
-        Anchor: (Left: 3, Top: 65, Width: 352, Height: 423);
+        Anchor: (Left: 3, Top: 72, Width: 382, Height: 459);
         Background: (TexturePath: "Wardrobe_Temple_Light_F11L.png");
         Visible: false;
       }
       Group #F11R {
-        Anchor: (Left: 965, Top: 65, Width: 352, Height: 423);
+        Anchor: (Left: 1048, Top: 72, Width: 382, Height: 459);
         Background: (TexturePath: "Wardrobe_Temple_Light_F11R.png");
         Visible: false;
       }
@@ -286,7 +286,7 @@ $C.@PageOverlay {
     }
 
     Label #Status {
-      Anchor: (Left: 0, Top: 824, Width: 1320, Height: 22);
+      Anchor: (Left: 0, Top: 832, Width: 1433, Height: 22);
       Style: (FontSize: 14, HorizontalAlignment: Center, VerticalAlignment: Center, TextColor: #96a9be);
     }
   }

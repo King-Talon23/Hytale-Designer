@@ -5,7 +5,8 @@
 # made from Wardrobe.ui with that art's numbers (the mod opens it from that vanilla wardrobe; keep SETS in step with Wardrobe.java).
 # Writes name@2x.png (the body, doors left out) and the door pictures the screen opens with into the mod's UI folder, and prints
 # the layout (UI units) of each set. --swing redoes the door pictures (wardrobe-doors.json keeps their places); --frames draws the
-# doors at every step of the opening as well.
+# doors at every step of the opening as well; --body redraws only the body (the doors' pictures still fit). --tmp <folder> keeps the
+# raw renders there and takes up a run that stopped half way.
 # python dev/tools/render-wardrobe.py [--set <Set>[,<Set>]] [--blender <blender.exe>] [--assets <Assets.zip>]
 import json, os, subprocess, sys, tempfile, zipfile
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
@@ -32,14 +33,15 @@ IN_H_UI = 402                                       # the interior's height on s
 
 # Each set: its interior (the inside face the skins hang in front of: x0, x1, top, bottom, face z, in model units), the doors, and texels
 # picked from its own sheet: 'rail' [u, v, angle] for the rails (None: the model paints its own top rail), Lumberjack's numbers
-# are the original art's.
+# are the original art's. 'dim' (x, y, w, h, how bright) darkens a patch of the sheet that text would be lost against.
 SETS = {
     'Lumberjack': {'interior': (-41, 8, 56.65, 18.65, 8), 'painted_rail': (53.65, 51.65), 'rail': [10, 5], 'doors': ('Door-R', 'Door-L'), 'cam_lens': 133.8, 'cam_target': [-16, 36, 8], 'rack_x': 274},
     'Temple_Dark': {'interior': (-39.25, 7.25, 58.5, 25.5, 11.85), 'rail': [2, 1, 90], 'doors': ('Door-R', 'Door-L')},
     # sets whose sheet paints the top rail (Ancient, Human Ruins, Tavern, Village): the interior's top sits 3 Lumberjack units over it
     'Ancient': {'frame_w': 3200, 'interior': (-37, 5, 56.11, 23.11, 11.85), 'painted_rail': (53.51, 51.51), 'rail': [22, 10], 'doors': ('Door-R', 'Door-L')},
     'Crude': {'interior': (-37, 4, 49.5, 17.5, 12), 'rail': [0, 112], 'doors': ('Door-R', 'Door-L')},
-    'Desert': {'frame_w': 3200, 'interior': (-42.5, 9.5, 47.5, 18.5, 11), 'rail': [70, 17], 'doors': ('Door-R', 'Door-L')},
+    'Desert': {'frame_w': 3200, 'interior': (-42.5, 9.5, 47.5, 18.5, 11), 'rail': [70, 17], 'doors': ('Door-R', 'Door-L'),
+               'dim': (25, 13, 9, 27, 0.5)},   # the two pale posts on the back wall: names and the star hint hang in front of them
     'Feran': {'frame_w': 3200, 'interior': (-34, 2.5, 46, 17, 11), 'rail': [17, 82], 'doors': ('Door-R', 'Door-L')},
     'Frozen_Castle': {'interior': (-36.8, 5.3, 53, 20, 12), 'rail': [196, 1], 'doors': ('Door-R', 'Door-L')},
     'Human_Ruins': {'frame_w': 3200, 'interior': (-41, 8, 56.84, 20.84, 12.5), 'painted_rail': (54, 52), 'rail': [22, 10], 'doors': ('Door-R', 'Door-L')},
@@ -47,7 +49,7 @@ SETS = {
     'Kweebec': {'interior': (-35.5, 3.5, 43.5, 17.5, 1), 'rail': [66, 130], 'doors': ('Door-R', 'Door-L')},   # moss frame
     'Tavern': {'frame_w': 3200, 'interior': (-41, 8, 56.51, 18.51, 11.85), 'painted_rail': (53.51, 51.51), 'rail': [22, 10], 'doors': ('Door-R', 'Door-L')},
     'Temple_Emerald': {'frame_w': 3200, 'interior': (-39.25, 7.25, 55, 22, 13), 'rail': [1, 65], 'doors': ('Door-R', 'Door-L')},
-    'Temple_Light': {'frame_w': 3200, 'interior': (-38.9, 6.6, 60, 31, 10.14), 'rail': [14, 38], 'doors': ('Door-R', 'Door-L')},
+    'Temple_Light': {'frame_w': 3200, 'interior': (-38.9, 6.6, 60, 33.3, 10.14), 'rail': [14, 38], 'doors': ('Door-R', 'Door-L')},
     'Village': {'frame_w': 3200, 'interior': (-41, 8, 56.18, 22.18, 12), 'painted_rail': (53.5, 51.5), 'rail': [22, 10], 'doors': ('Door-R', 'Door-L')},
     # a tall narrow wardrobe made wider (widen) so five hangers fit at a page height of about 1000
     'Royal_Magic': {'frame_w': 3200, 'interior': (-48, 12, 80, 32.7, 12), 'cam_target': [-18, 56, 12], 'doors': ('Door-R', 'Door-L'),
@@ -90,7 +92,7 @@ def star(name, size=16):
 star('Star'); glow('HoverGlow', 0.25, 104, 200)
 if '--glow-only' in sys.argv: sys.exit()
 WHICH = arg('--set', ','.join(SETS)).split(',')
-tmp = tempfile.mkdtemp()
+tmp = arg('--tmp', None) or tempfile.mkdtemp()
 z = zipfile.ZipFile(ASSETS)
 
 
@@ -98,7 +100,11 @@ def sheet(name):
     src = 'Common/Blocks/Decorative_Sets/' + name + '/'
     for n in ('Wardrobe.blockymodel', 'Wardrobe_Texture.png'):
         open(os.path.join(tmp, name + '_' + n), 'wb').write(z.read(src + n))
-    return os.path.join(tmp, name + '_Wardrobe.blockymodel'), os.path.join(tmp, name + '_Wardrobe_Texture.png')
+    tex = os.path.join(tmp, name + '_Wardrobe_Texture.png')
+    if SETS[name].get('dim'):
+        x, y, w, h, f = SETS[name]['dim']; im = Image.open(tex).convert('RGBA'); patch = im.crop((x, y, x + w, y + h)); a = patch.getchannel('A')
+        patch = patch.point(lambda v: round(v * f)); patch.putalpha(a); im.paste(patch, (x, y)); im.save(tex)
+    return os.path.join(tmp, name + '_Wardrobe.blockymodel'), tex
 
 
 def widen(model, w):
@@ -218,7 +224,9 @@ def shot(name, model, tex, cam, w0, **over):
     cfg = {'model': model, 'texture': tex, 'out': os.path.join(tmp, name + '.png'), 'width': w0, 'height': 2000,
            'samples': 24 if '--fast' in sys.argv else 128, 'pose': {'Door-L': {'yaw': DOOR}, 'Door-R': {'yaw': -DOOR}},
            'lights': {'key': 3.6, 'fill': 0.6, 'rim': 1.0}, 'camera': cam}
-    cfg.update(over); cj = os.path.join(tmp, name + '.json'); json.dump(cfg, open(cj, 'w'))
+    cfg.update(over); cj = os.path.join(tmp, name + '.json')
+    if '--tmp' in sys.argv and os.path.exists(cfg['out']) and os.path.exists(cj) and json.load(open(cj)) == json.loads(json.dumps(cfg)): return Image.open(cfg['out']).convert('RGBA')
+    json.dump(cfg, open(cj, 'w'))
     for go in range(3):
         r = subprocess.run([BLENDER, '-b', '-P', os.path.join(HERE, 'blockyblend.py'), '--', cj], capture_output=True)
         if r.returncode == 0 and os.path.exists(cfg['out']): break
@@ -248,6 +256,7 @@ def swing(name, model, tex, cam, box, split_x, **over):
         return [bb[0] // 2, bb[1] // 2, (bb[2] - bb[0]) // 2, (bb[3] - bb[1]) // 2]
 
     out['body'] = save(back_wall(cut(shot(name + '_bare', model, tex, cam, w0, hide=DOORS, **over))), name + '@2x.png', 1)
+    if '--body' in sys.argv: return out
     for state, yaw in (('Open', DOOR), ('Shut', 0)):
         pose = {'Door-L': {'yaw': yaw}, 'Door-R': {'yaw': -yaw}}
         d = door_only(cut(shot('%s_%s' % (name, state), model, tex, cam, w0, pose=pose, **over)),
@@ -342,8 +351,8 @@ def make(set_name, c):
     lay = {'art': [art.width // 2, art.height // 2], 'interior': [round(ix0), round(iy0), iw, round(iy1 - iy0)],
            'rack_x': c.get('rack_x', round(ix0 + (iw - RACK_UI) / 2))}
     if own: lay['own'], lay['grid'] = [lay['rack_x'], round(m['own'][0][1])], [lay['rack_x'], round(iy0)]   # else the own rack sits over the Locker rack
-    if '--swing' in sys.argv or set_name not in SWINGS:
-        SWINGS[set_name] = swing('Wardrobe' + sfx, model, tex, cam, box, (ix0 + ix1) / 2, **fw, extra=ex)
+    if '--swing' in sys.argv or '--body' in sys.argv or set_name not in SWINGS:
+        SWINGS[set_name] = {**(SWINGS.get(set_name, {}) if '--body' in sys.argv else {}), **swing('Wardrobe' + sfx, model, tex, cam, box, (ix0 + ix1) / 2, **fw, extra=ex)}
         json.dump(SWINGS, open(SWINGS_FILE, 'w'), indent=1)
     if '--frames' in sys.argv:
         SWINGS[set_name]['frames'] = step_frames('Wardrobe' + sfx, model, tex, cam, box, (ix0 + ix1) / 2, **fw, extra=ex)
