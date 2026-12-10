@@ -13,11 +13,9 @@ export function createLocker(app) {
     say,
     guard,
     ask,
-    confirmBox,
     setDirty,
     setWard,
     setFolder,
-    setAccount,
     open,
     pushWearing,
     autosave,
@@ -26,7 +24,6 @@ export function createLocker(app) {
     keepDraft,
     plate,
     portrait,
-    setTab,
     render,
     head,
   } = app;
@@ -117,25 +114,6 @@ export function createLocker(app) {
             (PUBMAP[rec.id] ? unpublish : publish)(rec);
           },
         });
-  const forgetMe = guard(async () => {
-    if (
-      !(await confirmBox(
-        'Delete my published data',
-        'Remove every skin you published and your profile from this site’s server? Skins on your computer stay.',
-        'Delete',
-        true
-      ))
-    )
-      return;
-    await api('/me', 'DELETE');
-    PUBMAP = {};
-    await savePubMap();
-    await auth.signOut();
-    setAccount(null);
-    PUB = { on: PUB.on, signedIn: false };
-    say('Your published data was deleted');
-    render();
-  });
 
   // ---- drag and drop between the in-game slots and My skins
   let DRAG = null; // { kind: 'game' | 'custom', rec }
@@ -355,34 +333,6 @@ export function createLocker(app) {
             say(NEED(feature));
           },
         }); // not disabled: a click says why it can't be used yet
-  // the connect button lives in the top bar; once signed in the Locker shows who and has sign out
-  function accountRow() {
-    if (!auth.enabled || !app.ACCOUNT) return null;
-    return el(
-      'div',
-      { class: 'folder account on' },
-      el('div', {}, el('b', { text: 'Signed in as ' + app.ACCOUNT.username })),
-      el('button', {
-        class: 'btn ghost',
-        text: 'Show my skin',
-        onclick: () => {
-          setTab('lookup');
-          app.lookup(app.ACCOUNT.username);
-        },
-      }),
-      el('button', {
-        class: 'btn ghost',
-        text: 'Sign out',
-        onclick: guard(async () => {
-          await auth.signOut();
-          setAccount(null);
-          PUB = { on: PUB.on, signedIn: false };
-          render();
-        }),
-      }),
-      PUB.signedIn ? el('button', { class: 'btn ghost danger', text: 'Delete my published data', onclick: forgetMe }) : null
-    );
-  }
   function folderRow() {
     if (app.FOLDER.state === 'none') return null; // the numbered steps above cover choosing one
     const after = async r => {
@@ -535,7 +485,7 @@ export function createLocker(app) {
           : null
       )
     );
-    return [head('Locker'), el('div', { class: 'pbody' }, gameSteps(), folderRow(), accountRow(), customShelf)];
+    return [head('Locker'), el('div', { class: 'pbody' }, gameSteps(), folderRow(), customShelf)];
   }
   async function refreshWard() {
     setWard(await store.list());

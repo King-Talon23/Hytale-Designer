@@ -383,7 +383,7 @@ addEventListener('drop', e => {
     });
   if (R) importSkinFiles(fs);
 });
-// top bar: the Hytale account (connect, or who is signed in; the Locker has sign out)
+// top bar: the Hytale account (connect, or who is signed in)
 function drawAcct() {
   const box = $('acct');
   if (!box) return;
